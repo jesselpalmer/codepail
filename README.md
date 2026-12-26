@@ -78,7 +78,7 @@ Codepail isn't listed in any marketplace or directory yet, such as Anthropic's p
 
 Use one way per agent. Two ways in the same agent can list each skill twice. Restart your agent after you install, or start a new session, if the skills don't appear.
 
-Reviews need an agent that can start independent subagents. Where an agent cannot, `panel` reports the review as blocked instead of doing the review itself, and delivery stops before any step that needs a clean review. Implementation needs Git worktrees, and publishing requires suitable repository access.
+Reviews need an agent that can start independent subagents. Where an agent cannot, `panel` reports the review as blocked instead of doing the review itself, and delivery stops before any step that needs a clean review, unless your project's own review process supplies independent reviewers. Implementation needs Git worktrees, and publishing requires suitable repository access.
 
 ### Install as a Claude Code plugin
 
@@ -325,13 +325,15 @@ Try `panel Review this PR`, `panel Review my uncommitted changes`, or `panel Rev
 
 During delivery, a small low-risk change gets one reviewer. Higher risks get additional perspectives. Each reviewer starts fresh without implementation discussion or previous verdicts. The lead tracks unresolved issues across passes. A revised candidate gets fresh reviews from all required perspectives.
 
+If you or your project's instructions name a review process to run before merge, such as a review command, `deliver` uses it instead of the panel. If the process can review only what is on a PR, the panel clears the change before it is pushed there. When a later edit changes behavior, one fresh reviewer checks it before the change advances. If you tell `deliver` to skip that check, its report names the unreviewed commit.
+
 ### One change or a queue
 
 Implementation runs require automated coverage and evidence that the change works. Expect the test commands, results, and an observed outcome for each requirement. For UI changes you also get screenshots or video of the running change. Missing required proof blocks delivery, including local completion.
 
 With `deliver`, the lead implements one task and stops after its result. With `coordinate`, the lead schedules up to five simultaneous helpers by default, subject to runtime limits. Workers, fixers, and reviewers share those slots. The coordinator advances other items while one waits for CI. It keeps the original deadline and item limits on resume and reports how far the combined changes meet your goal.
 
-Both use the same per-item checks. Publication requires local verification and clean independent review. Repository permissions, protections, and required approvals still apply. You can ask to leave a PR open and still wait for CI. Merges need a way to protect the reviewed change and its integration with the target. Without that guarantee the lead holds the merge and flags any independent automation. After a merge, cleanup keeps worktrees with unfamiliar ignored files and branches that cannot be safely deleted at the reviewed revision.
+Both use the same per-item checks. Publication requires local verification and clean independent review, unless you waive the check of a late edit as described above. Repository permissions, protections, and required approvals still apply. You can ask to leave a PR open and still wait for CI. Merges need a way to protect the reviewed change and its integration with the target. Without that guarantee the lead holds the merge and flags any independent automation. After a merge, cleanup keeps worktrees with unfamiliar ignored files and branches that cannot be safely deleted at the reviewed revision.
 
 Use `ci` to investigate failing checks before deciding whether to fix code or retry a job. Diagnosis alone makes no remote changes. `ci Fix the failing tests` routes repairs through `coordinate` and keeps them local. Ask explicitly for a PR, merge, or rerun if needed.
 

@@ -22,7 +22,7 @@ Own the queue and the shared agent budget. Stay the lead from first assignment t
 
 ## Schedule one shared pool
 
-Default to **one coordinator plus up to five concurrent subagents**. Count workers, fixers, reviewers, and other helpers together. Honor the user's chosen cap and the runtime ceiling. Subtract the lead only if the runtime counts it. Only the lead spawns agents. Mention a lower effective limit when it affects the run. If this agent cannot start subagents, say so before dispatch. The lead then takes the place of the workers and fixers in step 2 below and implements ready items one at a time in their worktrees. Independent review stays blocked under the panel rules, so items stop before any stage that needs a clean review.
+Default to **one coordinator plus up to five concurrent subagents**. Count workers, fixers, reviewers, and other helpers together. Honor the user's chosen cap and the runtime ceiling. Subtract the lead only if the runtime counts it. Only the lead spawns agents. Mention a lower effective limit when it affects the run. If this agent cannot start subagents, say so before dispatch. The lead then takes the place of the workers and fixers in step 2 below and implements ready items one at a time in their worktrees. Unless the project's own review process supplies independent reviewers, review stays blocked under the panel rules, so items stop before any stage that needs a clean review.
 
 Use the supplied ranking and per-item plan, filling gaps from project evidence. Build the same information directly for standalone runs. Before each dispatch and after changes to the target, scope, decisions or active work, refresh affected prerequisites, decision owners and outcomes, likely files, shared resources, acceptance and verification. Check actual overlap against active assignments. Resolve uncertain conflicts, isolate them or serialize. Update the record and parallel schedule.
 
@@ -38,7 +38,7 @@ Choose the highest-ranked executable selected work subject to ordering, capacity
 
 For each item track criteria, dependencies, owner, allowed stage, resource ownership, branch and path, base and head, checks, required perspectives and verdicts, unresolved findings, PR, and next action. On resume reconcile the record with Git, the host, and active agents. Keep the original deadline and consumed allowances. Recover missing limits from reliable evidence. Hold new starts if the remaining allowance is uncertain. Pause even ongoing time-limited work if the original deadline cannot be established. Reuse current evidence and avoid duplicate agents or PRs.
 
-Never advance a change without the single-item workflow's checks and current clean review. Respect protections and keep unmerged work. A local-only or open-PR result counts as finished for that requested stage. Return each result to any calling skill for its own follow-up, including rescans, before marking the item complete.
+Never advance a change until it meets the single-item workflow's check and review requirements. Respect protections and keep unmerged work. A local-only or open-PR result counts as finished for that requested stage. Return each result to any calling skill for its own follow-up, including rescans, before marking the item complete.
 
 Stop taking new items when the goal or limit is reached, eligible work is exhausted, or all remaining items are externally blocked. Honor stops promptly. Within the user's limits, monitor active work that can still progress. Preserve progress at a cutoff. Do not create a recurring schedule unless asked.
 

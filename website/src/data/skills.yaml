@@ -684,7 +684,7 @@ skills:
     - skill: prune
       basis: editorial
   deliver:
-    reviewed: 'd150703d0091'
+    reviewed: '1d1e67471866'
     job: build
     line: 'Take one change through tests, independent review and a PR.'
     reach: publishes
@@ -714,7 +714,7 @@ skills:
         quote: Keep a durable private creation record outside disposable paths and retain its location for resume.
         source: skills/deliver/SKILL.md
     - what: A pushed branch and at most one pull request
-      when: Unless you say local only or ask for a review only. It needs passing local checks and a current clean independent review first.
+      when: Unless you say local only or ask for a review only. It needs passing local checks and a current clean independent review first. That review is the panel, or the project's own review process when you or its instructions name one. If that process can review only what is on a PR, the panel clears the change before it is pushed there. You can waive only the check of an edit this run makes after that process finishes.
       evidence:
         quote: Open or update at most one PR, respecting draft requests.
         source: skills/deliver/SKILL.md
@@ -803,11 +803,11 @@ skills:
       stopsEarly:
         quote: For observation alone, such as “just watch CI and report”, do only this and return.
         source: skills/deliver/SKILL.md
-    output: 'A report at every stopping point: the test results and proof, with the actual UI captures embedded or linked, then the outcome, reviewed and integrated revisions, checks, review status, exceptions, PR link and cleanup. It also gives the private record location, surviving deliverables, verified removals, retained paths and refs, blockers and the next action.'
+    output: 'A report at every stopping point: the test results and proof, with the actual UI captures embedded or linked, then the outcome, reviewed and integrated revisions, checks, review process and status, any unreviewed commit, exceptions, PR link and cleanup. It also gives the private record location, surviving deliverables, verified removals, retained paths and refs, blockers and the next action.'
     outputEvidence:
     - quote: Show the user the test results and proof, embedding or linking the actual UI captures in the report.
       source: skills/deliver/SKILL.md
-    - quote: Return the outcome, reviewed and integrated revisions, checks, review status, exceptions, PR link, and cleanup.
+    - quote: Return the outcome, reviewed and integrated revisions, checks, review process and status, any unreviewed commit, exceptions, PR link, and cleanup.
       source: skills/deliver/SKILL.md
     related:
     - skill: panel
@@ -819,7 +819,7 @@ skills:
     - skill: prune
       basis: prerequisite
   coordinate:
-    reviewed: '50706fa07226'
+    reviewed: '506eddd2e4cd'
     job: build
     line: 'Run several changes in parallel, each one reviewed.'
     reach: publishes
@@ -851,9 +851,9 @@ skills:
         quote: Keep it outside the checkouts and retain its location for resume.
         source: skills/coordinate/SKILL.md
     - what: Pushed branches and pull requests for the items
-      when: Unless you say local only. Each item first needs deliver's checks and a current clean review.
+      when: Unless you say local only. Each item must first meet deliver's check and review requirements.
       evidence:
-        quote: Never advance a change without the single-item workflow's checks and current clean review.
+        quote: Never advance a change until it meets the single-item workflow's check and review requirements.
         source: skills/coordinate/SKILL.md
     - what: Merges, in dependency order
       when: Full delivery only. With leave PRs open, work that requires a merge is deferred and the order is explained.
@@ -866,7 +866,7 @@ skills:
         quote: In authorized full delivery, automatically reclaim these under the same shared Prune rules referenced by Deliver once all relevant merges are confirmed and the last checks and consumers finish.
         source: skills/coordinate/SKILL.md
     never:
-    - quote: Never advance a change without the single-item workflow's checks and current clean review.
+    - quote: Never advance a change until it meets the single-item workflow's check and review requirements.
       source: skills/coordinate/SKILL.md
     - quote: Never assign two writers to one checkout.
       source: skills/coordinate/SKILL.md
@@ -914,14 +914,14 @@ skills:
     needs:
     - A goal or a backlog. No ticket is required.
     - The deliver, panel and prune skills from the same installation, which the installer adds. If the chain is incomplete or incompatible, delivery pauses.
-    - An agent that can start subagents. Without them the lead implements ready items one at a time, and each item stops before any stage that needs a clean review.
+    - An agent that can start subagents. Without them the lead implements ready items one at a time, and each item stops before any stage that needs a clean review, unless the project's own review process supplies independent reviewers.
     - 'For remote delivery: access to the repository host. Deliver''s preflight runs early for the whole queue.'
     needsEvidence:
     - quote: No ticket is required.
       source: skills/coordinate/SKILL.md
     - quote: If the chain is incomplete or incompatible, pause delivery and explain how to run `python3 install.py coordinate` from the current Codepail release.
       source: skills/coordinate/SKILL.md
-    - quote: Independent review stays blocked under the panel rules, so items stop before any stage that needs a clean review.
+    - quote: Unless the project's own review process supplies independent reviewers, review stays blocked under the panel rules, so items stop before any stage that needs a clean review.
       source: skills/coordinate/SKILL.md
     - quote: For remote delivery, run Deliver’s preflight early for the queue.
       source: skills/coordinate/SKILL.md
@@ -1288,7 +1288,7 @@ skills:
     - skill: triage
       basis: prerequisite
   ci:
-    reviewed: '2822ec768489'
+    reviewed: '279e3087d028'
     job: check
     line: 'Trace failing, missing or stuck checks to a cause.'
     reach: asks
@@ -1413,7 +1413,7 @@ skills:
     - skill: panel
       basis: prerequisite
   deps:
-    reviewed: '2a8e96fef136'
+    reviewed: '82095fd8632e'
     job: ship
     line: 'Audit dependencies, or fix, review and merge updates.'
     reach: publishes

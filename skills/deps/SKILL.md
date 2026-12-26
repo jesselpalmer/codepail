@@ -62,7 +62,7 @@ For each scope report graph consistency, clean installation, advisories (public 
 
 ## Choose a repair for each finding
 
-Give the bounded queue to the coordinator in this same lead. Carry the original authority, stopping point, ownership, safety limits, baseline, and the checks below through each item and retry. Supply dependency compatibility and supply-chain questions for the item's single independent review. Require clean review before delivery. Retain the result for the follow-up below.
+Give the bounded queue to the coordinator in this same lead. Carry the original authority, stopping point, ownership, safety limits, baseline, and the checks below through each item and retry. Supply dependency compatibility and supply-chain questions for the item's single independent review. Meet Deliver's review requirements before delivery. Retain the result for the follow-up below.
 
 - First check for a matching Dependabot PR. Verify repository, target branch, exact head, and the entire grouped diff against scope. For a suitable PR, use a dedicated isolated checkout of its head. Skip duplicate implementation, pushes, and PR creation. Apply the same local checks and fresh independent reviews **before accepting it**, even though it is already published. Respect local-only and open-PR limits.
 - If the bot PR needs edits or includes unrelated changes, hold it. When useful, prepare a narrower fix on a separate owned branch and explain the overlap. Leave the original PR open. Treat bot PRs as read-only except for an authorized eligible merge. Never rewrite or delete a bot-owned branch. When merging an eligible PR, avoid branch deletion options and respect host-managed lifecycle behavior.
