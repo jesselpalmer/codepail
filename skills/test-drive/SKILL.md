@@ -20,7 +20,7 @@ Report what you find and leave the fix to the user or the calling workflow. If t
 2. **Otherwise work it out** from manifests, scripts, container files and CI. Choose the route closest to what users touch: a browser for a website, a shell for a CLI, real requests for a service, a simulator or device for a mobile app, a small consumer program for a library.
 3. **Build and start the revision under test.** Confirm that what is running contains the change. An installed copy, stale build or server left over from earlier can pass for the wrong code. Record the revision and any local edits.
 
-If it does not build or start, read the error and try the reasonable setup steps the project documents. If it still fails, report the command and the error, and give the verdict UNVERIFIED. Never replace the run with tests or code reading and call the change verified.
+If it does not build or start, read the error and try the reasonable setup steps the project documents. If it still fails, compare with the base under the same setup when practical. Report BROKEN for a confirmed regression caused by the change. Report UNVERIFIED if a prerequisite is missing or the cause remains unclear. Give the command, the error and what you could not exercise. Never replace the run with tests or code reading and call the change verified.
 
 ## Stay safe
 
@@ -49,8 +49,8 @@ When something breaks, repeat it from a clean start, reduce it to the fewest ste
 Lead with one verdict for the revision you ran:
 
 - **WORKS.** The promised behavior ran, and no attempt exposed a fault in the change.
-- **BROKEN.** The change fails its promise or damages something else. Give the shortest steps to reproduce it, what you expected and what happened.
-- **UNVERIFIED.** The product did not start, or an essential part of the promise could not be exercised. Name what blocked it and what would unblock it.
+- **BROKEN.** The change fails its promise, breaks the build or startup, or damages something else. Give the shortest steps to reproduce it, what you expected and what happened.
+- **UNVERIFIED.** A missing prerequisite or an unexplained failure blocked startup or an essential part of the run. Name what blocked it and what would unblock it.
 
 With no change to judge, apply the same verdicts to the main journey. If a confirmed fault and a blocked part both apply, the verdict is BROKEN and the report names what was not exercised.
 
