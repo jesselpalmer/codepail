@@ -42,8 +42,17 @@ SECRET = re.compile(
     r"(?<=://)(?!git@)[^/\s@]+(?=@)",
     re.DOTALL,
 )
+FILTER_KEY = re.compile(r"^filter\..*\.(clean|smudge|process)$")
 FINISHED = ("removed", "never created")
 TOKEN_FILE = "codepail-delivery"  # In a worktree's private Git folder. It proves which run made it.
+# The hook events that `git worktree add` doesn't fire, as of Git 2.55. It fires post-checkout, post-index-change
+# and reference-transaction. An event that isn't listed, such as one from a later Git, counts as one that may fire.
+QUIET_EVENT = re.compile(
+    "applypatch-msg|commit-msg|fsmonitor-watchman|p4-changelist|p4-post-changelist|p4-pre-submit|"
+    "p4-prepare-changelist|post-applypatch|post-commit|post-merge|post-receive|post-rewrite|post-update|"
+    "pre-applypatch|pre-auto-gc|pre-commit|pre-merge-commit|pre-push|pre-rebase|pre-receive|prepare-commit-msg|"
+    "proc-receive|push-to-checkout|sendemail-validate|update|"  # An empty value only clears earlier events.
+)
 
 
 class Refused(Exception):
@@ -95,9 +104,7 @@ def repository_filters(path):
 
     Filters from the person's own or the system's settings, such as Git LFS, are theirs to trust.
     """
-    found = git(
-        "config", "--show-scope", "--get-regexp", r"^filter\..*\.(clean|smudge|process)$", cwd=path, check=False
-    )
+    found = git("config", "--show-scope", "--get-regexp", FILTER_KEY.pattern, cwd=path, check=False)
     return [line for line in (found or "").splitlines() if line.split("\t")[0] not in ("system", "global")]
 
 
@@ -642,25 +649,71 @@ def reconcile(args):
     return result, 3 if open_items or damaged else 0
 
 
+def settings(*source, cwd):
+    """Git's configuration as (scope, file, key, value). The value is None for a key without one."""
+    shown = git("config", "--null", "--show-scope", "--show-origin", *source, "--list", cwd=cwd).split("\0")
+    for scope, origin, setting in zip(shown[::3], shown[1::3], shown[2::3]):
+        key, equals, value = setting.partition("\n")
+        yield scope, origin.partition(":")[2], key, value if equals else None
+
+
+def conditional_settings(found, cwd):
+    """What the conditional includes in these settings could add, whether or not they apply here."""
+    top = git("rev-parse", "--show-toplevel", cwd=cwd, check=False) or os.path.abspath(cwd)
+    waiting, seen, added = list(found), set(), []
+    while waiting:
+        scope, file, key, value = waiting.pop()
+        # Git has already followed the plain includes of the first files, but not those of a conditional one.
+        nested = (scope, file) in seen and key == "include.path"
+        if not nested and not (key.startswith("includeif.") and key.endswith(".path")):
+            continue
+        named = os.path.expanduser(value or "")
+        # Git expands other prefixes in its own way. Reading may also have changed a line break or an odd byte.
+        if not named or named.startswith(("~", "%(", ":(")) or re.search(r"[\n\ufffd]", named):
+            raise Refused(f"can't tell which file {key} includes, or whether it sets a hook or filter. Inspect it")
+        path = os.path.join(top, os.path.dirname(file), named)
+        if not os.path.isabs(named) and not os.path.lexists(os.path.join(top, file)):
+            raise Refused(f"can't find {file}, so the file that {key} includes is unknown. Inspect it")
+        if (scope, path) in seen:
+            continue
+        seen.add((scope, path))
+        try:
+            if not stat.S_ISREG(os.stat(path).st_mode):
+                raise Refused(f"{path}, included by {key}, is not a file, so its settings are unknown. Inspect it")
+        except (FileNotFoundError, NotADirectoryError):
+            continue  # Git ignores it too.
+        except OSError as error:
+            raise Refused(f"can't read {path}, included by {key}: {error.strerror}") from None
+        inside = [(scope, path, *rest) for _, _, *rest in settings("--file", path, "--no-includes", cwd=cwd)]
+        added += inside
+        waiting += inside
+    return added
+
+
 def check_worktree_setup(cwd):
-    """core.hooksPath disables files, but Git can also run hooks from configuration."""
-    # Worktree creation can change refs, write an index and check out files. Commit hooks are unrelated.
-    commit_hooks = ("pre-commit", "prepare-commit-msg", "commit-msg", "post-commit")
-    for setting in git("config", "--list", "--null", "--includes", cwd=cwd).split("\0"):
-        key, _, value = setting.partition("\n")
-        # A conditional include may apply only in the new branch or Git directory.
-        if key.startswith("includeif.") or (
-            key.startswith("hook.") and key.endswith(".event") and value not in commit_hooks
+    """core.hooksPath disables hook files, but Git can also run hooks and filters from its configuration."""
+    byhand = "Inspect it first. If you trust it, create the worktree yourself and record it with plan and confirm"
+    found = list(settings("--includes", cwd=cwd))
+    conditional = conditional_settings(found, cwd)  # They may apply only in the new checkout or on its branch.
+    direct = {key for _, _, key, _ in settings("--no-includes", cwd=cwd)}
+    enabled = {}
+    for _, _, key, value in found + conditional:
+        if key.startswith("hook.") and key.endswith(".enabled"):
+            off = value is not None and value.lower() in ("false", "no", "off", "0", "")
+            enabled[key] = enabled.get(key, False) or not off
+    for scope, file, key, value in found + conditional:
+        if (
+            key.startswith("hook.")
+            and key.endswith(".event")
+            and not QUIET_EVENT.fullmatch("?" if value is None else value)
         ):
-            raise Refused(
-                "configured Git hooks or conditional includes prevent ruling out checkout hooks. "
-                "Inspect them first. If trusted, create the worktree yourself and record it with plan and confirm"
-            )
-    if repository_filters(cwd):
-        raise Refused(
-            "this repository sets its own Git filters, and a checkout would run them. "
-            "If you trust them, create the worktree yourself and record it with plan and confirm"
-        )
+            switch = f"{key[: -len('.event')]}.enabled"
+            # A switch in an included file may not apply in the new checkout, so it can't turn a hook off by itself.
+            if enabled.get(switch, True) or switch not in direct:
+                raise Refused(f"configured Git hooks could run during checkout: {key} is {value} in {file}. {byhand}")
+        # Filters from the person's own or the system's settings are theirs to trust.
+        if FILTER_KEY.search(key) and scope not in ("system", "global"):
+            raise Refused(f"this repository sets its own Git filters, which a checkout would run: {key}. {byhand}")
 
 
 def worktree(args):
@@ -725,7 +778,7 @@ def worktree(args):
         receipt = argparse.Namespace(record=args.record, repo=args.repo, id=name, identity=None, evidence=note)
         confirm(receipt, expected=expected)
     result = {"branch": ref, "path": path, "base": base, "ids": {"branch": made[0], "worktree": made[1]}}
-    return {**result, "note": "Git hook files were disabled and no configured checkout hooks were found."}, 0
+    return {**result, "note": "Git hook files were disabled and no enabled checkout hooks were configured."}, 0
 
 
 def branch_tip(name, cwd):

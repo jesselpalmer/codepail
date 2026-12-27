@@ -200,9 +200,118 @@ class Records(Delivery):
         self.git("config", "--file", str(config), "hook.setup.event", "post-index-change")
         self.git("config", "--file", str(config), "hook.setup.command", 'echo ran > "$HOME/ran"')
         self.git("config", "includeIf.onbranch:topic.path", str(config))
-        self.refused("conditional includes", *self.arguments("topic", "topic"))
+        self.refused("configured Git hooks", *self.arguments("topic", "topic"))
         self.assertFalse((self.root / "ran").exists())
         self.assertEqual(self.call("show", self.record)["resources"], [])
+
+    def config(self, file, **settings):
+        for key, value in settings.items():
+            self.git("config", "--file", str(self.root / file), "--add", key.replace("__", "."), value)
+
+    def test_a_conditional_include_is_judged_by_what_it_adds(self):
+        self.start()
+        # The person's own settings pick an identity by folder, and may name a file this machine lacks.
+        own = {"includeIf.gitdir:~/work/.path": "~/identity", "includeIf.gitdir:~/x/.path": "nowhere"}
+        self.config(".gitconfig", **own)
+        self.config(
+            "identity", user__email="work@example.org", filter__lfs__clean="git-lfs clean", include__path="more"
+        )
+        self.config("more", hook__check__event="pre-push", include__path="identity")
+        self.worktree("allowed")
+        self.config("more", hook__check__event="post-checkout")
+        self.refused("hook.check.event is post-checkout", *self.arguments("nested", "nested"))
+        (self.root / "more").unlink()
+        self.worktree("missing")
+        cases = {
+            "a filter of the repository's": ("filter.x.smudge", "cat", "its own Git filters"),
+            "a file that makes no sense": (None, "[broken", "git config failed"),
+            "a folder": (None, None, "is not a file"),
+        }
+        for number, (name, (key, value, words)) in enumerate(cases.items()):
+            with self.subTest(name):
+                file = self.repo / ".git" / f"extra{number}"
+                if key:
+                    self.git("config", "--file", str(file), key, value)
+                elif value:
+                    file.write_text(value)
+                else:
+                    file.mkdir()
+                self.git("config", "includeIf.onbranch:new.path", file.name)  # Relative to .git/config.
+                (self.repo / "folder").mkdir(exist_ok=True)
+                self.refused(words, *self.arguments("new", "new"))
+                self.refused(words, *self.arguments("new", "new"), repo=self.repo / "folder")
+        for path in ("%(prefix)/etc/x", ":(optional)x", "~nobody-has-this-name/x"):
+            with self.subTest(path):
+                self.git("config", "includeIf.onbranch:new.path", path)
+                self.refused("can't tell which file", *self.arguments("new", "new"))
+        self.assertEqual(self.git("branch", "--list", "n*"), "")
+
+    def test_only_a_hook_that_creation_can_run_holds_it(self):
+        self.start()
+        self.git("config", "hook.check.command", 'echo ran > "$HOME/ran"')
+        for event in ("pre-push", "post-merge", ""):
+            self.git("config", "--add", "hook.check.event", event)
+        self.worktree("quiet")
+        for event in ("reference-transaction", "post-worktree"):  # Git may add events.
+            self.git("config", "--add", "hook.check.event", event)
+            self.refused(event, *self.arguments("new", "new"))
+            self.git("config", "--unset", "hook.check.event", event)
+        self.git("config", "--add", "hook.check.event", "post-checkout")
+        self.git("config", "hook.check.enabled", "true")
+        self.refused("post-checkout", *self.arguments("new", "new"))
+        self.git("config", "hook.check.enabled", "false")
+        self.worktree("off")
+        # The switch holds only on this branch, so the hook would run in the new checkout.
+        self.git("config", "--unset", "hook.check.enabled")
+        self.config("extra", hook__check__enabled="false")
+        self.git("config", "includeIf.onbranch:main.path", str(self.root / "extra"))
+        self.refused("post-checkout", *self.arguments("new", "new"))
+        self.git("config", "hook.check.enabled", "false")
+        self.config("other", hook__check__enabled="true")
+        self.git("config", "includeIf.onbranch:new.path", str(self.root / "other"))
+        self.refused("post-checkout", *self.arguments("new", "new"))
+        self.assertFalse((self.root / "ran").exists())
+
+    def test_a_hook_configured_after_the_plans_stops_creation(self):
+        self.start()
+        plan = delivery.plan
+
+        def late(args):
+            result = plan(args)
+            if args.kind == "worktree":
+                self.git("config", "hook.setup.event", "post-checkout")
+                self.git("config", "hook.setup.command", 'echo ran > "$HOME/ran"')
+            return result
+
+        with patch.object(delivery, "plan", late), patch("builtins.print"):
+            result = delivery.main(["--repo", str(self.repo), *map(str, self.arguments("topic", "topic"))])
+        self.assertEqual(result, 1)
+        self.assertFalse((self.root / "ran").exists() or (self.root / "topic").exists())
+        self.assertEqual(self.git("branch", "--list", "topic"), "")
+        self.assertEqual([row["state"] for row in self.call("show", self.record)["resources"]], ["never created"] * 2)
+
+    def test_a_checkout_or_branch_that_changed_during_creation_stays_pending(self):
+        self.base = self.commit("second")
+        for name, words in (("checkout", "new checkout changed"), ("branch", "new branch changed")):
+            with self.subTest(name):
+                self.start()
+                git = delivery.git
+
+                def change(*args, git=git, name=name, **options):
+                    # The checkout has been checked by the time the branch is read again.
+                    if args[0] == "for-each-ref" and name == "branch" and (self.root / name).exists():
+                        self.git("update-ref", f"refs/heads/{name}", f"{self.base}~")
+                    result = git(*args, **options)
+                    if args[:2] == ("worktree", "add") and name == "checkout":
+                        self.git("switch", "-q", "--detach", "HEAD~", cwd=self.root / name)
+                    return result
+
+                with patch.object(delivery, "git", change), patch("builtins.print") as shown:
+                    status = delivery.main(["--repo", str(self.repo), *map(str, self.arguments(name, name))])
+                self.assertEqual(status, 1)
+                self.assertIn(words, shown.call_args[0][0])
+                rows = self.call("show", self.record)["resources"]
+                self.assertEqual({row["state"] for row in rows}, {"pending creation"})
 
     def test_hooks_do_not_run(self):
         self.start()
