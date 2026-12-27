@@ -13,7 +13,7 @@ EDITS = [
         title="Deleting local branches",
         pointer="""### Guarded local deletion
 
-Before deciding whether local deletion is possible, read the [procedure](references/local-deletion.md) in this trusted installation. Hold if it is missing or unverifiable. Require all shared checks, the verified helper and exclusive control through verification, except as follows.
+Skip this guide for read-only inventories and removals limited to worktrees or remote branches. For authorized local branch deletion, read the [procedure](references/local-deletion.md) in this trusted installation before deciding whether to proceed. Hold if it is missing or unverifiable. Require all shared checks, the verified helper and exclusive control through verification, except as follows.
 
 #### Branches the user named
 

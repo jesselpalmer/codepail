@@ -602,6 +602,7 @@ class Conditions(unittest.TestCase):
         entry = (folder / "prune/SKILL.md").read_text(encoding="utf-8")
         guide = folder / "prune/references/local-deletion.md"
         procedure = guide.read_text(encoding="utf-8")
+        self.assertIn("Skip this guide for read-only inventories", entry)
         self.assertIn("#### Branches the user named", entry)
         self.assertIn("Hold on activity, drift or incomplete visibility", entry)
         self.assertNotIn("--accept-race", entry)
