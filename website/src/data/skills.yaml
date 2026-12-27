@@ -1519,7 +1519,7 @@ skills:
     - skill: panel
       basis: prerequisite
   deps:
-    reviewed: '82095fd8632e'
+    reviewed: 'bdf929388eb2'
     job: ship
     line: 'Audit dependencies, or fix, review and merge updates.'
     reach: publishes
@@ -1623,7 +1623,7 @@ skills:
       source: README.md
     - quote: Fall back to static evidence when safe execution is unavailable.
       source: skills/deps/SKILL.md
-    - quote: If any required skill is missing or incompatible, finish the audit, report the gap, suggest `python3 install.py deps` from the current Codepail release, and stop before repairs.
+    - quote: If any required skill other than test-drive is missing or incompatible, finish the audit, report the gap, suggest `python3 install.py deps` from the current Codepail release, and stop before repairs.
       source: skills/deps/SKILL.md
     examples:
     - prompt: deps audit only
