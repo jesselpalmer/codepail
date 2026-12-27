@@ -181,6 +181,7 @@ Do these by hand when they are useful. Nothing runs on a schedule.
 | `panel-refs` | Questions for three kinds of change load when needed | `--skill panel` | In `SKILL.md` |
 | `coverage-refs` | Test setups for saving and recovery load when needed | `--skill coverage` | In `SKILL.md` |
 | `deps-refs` | npm details load when needed | `run_scenarios.py --skill deps` | In `SKILL.md` |
+| `prune-refs` | Guarded local deletion steps load when needed | `run_scenarios.py --skill prune` | In `SKILL.md` |
 
 ```sh
 python3 evals/run_tasks.py run --skill panel --condition worktree --condition variant:panel-refs \
@@ -189,7 +190,7 @@ python3 evals/run_scenarios.py --skill deps --condition variant:deps-refs --dry-
 python3 evals/conditions.py build variant:coordinate-reuse --out /tmp/skills   # read it, or install it by hand
 ```
 
-`coordinate-reuse` has [an experiment of its own](worker-reuse.md). No variant has been run with an agent, so every default stays. The word counts already say something: the three `-refs` variants make the text that always loads only 3% to 8% shorter, and a run that does need the moved text loads 2% to 4% more than today. Expect little from them.
+`coordinate-reuse` has [an experiment of its own](worker-reuse.md). The defaults stay in place until comparisons show a benefit. For `prune-refs`, compare the same cases on `worktree` and `variant:prune-refs`. Check that an inventory still runs without the deletion guide and that agents consult it before any local removal. Include named branches, category requests, incomplete visibility and failed post-deletion checks. Reject a saving that loses a hold, recovery step or disclosure. Count the extra text loaded on removal runs too.
 
 `python3 evals/coordination.py` compares what each repair strategy requires in four scripted situations, and counts the reviews in two more. Reuse needs fewer writers and exactly as many reviews. For a design, one revision repeats three reviews. For a small delivery, one repair repeats one. These schedules are written by hand, so they check the rules and not the agents.
 
