@@ -21,32 +21,36 @@ Deliver one outcome. It can span several files or commits. Keep unrelated discov
 
 ## Track allocations from the start
 
-Start before allocating even discovery, preflight or baseline scratch space. Continue the caller’s record across stages, items and resumes. Include late allocations through the last consumer. Link early resources to their items as scope becomes clear. Treat resources from earlier standalone work as adopted.
+Start before discovery, preflight or baseline allocations. Continue the caller’s record through resumes and last use. Link resources to items as scope emerges. Treat earlier standalone work as adopted.
 
-Keep a durable private creation record outside disposable paths and retain its location for resume. Apply this to every allocation, including helper and queue work, integration and review checkouts, installs, fixtures, caches and test output. Give helpers a safe way to persist entries independently of handoff, such as separate files known to the lead.
+Keep a durable private creation record outside disposable paths and retain its location for resume. Include helper and queue work, integration and review checkouts, installs, fixtures, caches and test output. Let helpers persist entries independently of handoff.
 
 - Before provisioning, persist a pending entry with creator, purpose, intended disposal, consumers, exact repository or service, planned paths and refs or a unique searchable token attached during creation. Verify and record prior absence. Prefer fresh private locations. Track adopted, shared and uncertain resources separately.
 - Immediately record each actual outcome, including partial effects and exact identities (ref and tip, canonical path and filesystem identity, or service and instance ID). Include auxiliary checkout inputs, expected HEAD and synthetic result IDs and parents as generated. Update it through cleanup.
-- On resume and before retry or cleanup, reconcile pending entries against authoritative live state and creator evidence. Check each possible effect and whether creation can still finish. Recover proven identities or confirm failure without effects before retrying missing work. A matching name alone cannot establish provenance. Keep ambiguous entries pending, preserve affected resources and containers, and report the hold.
+- Before retry, cleanup or resuming, compare pending entries with live state and creator evidence. Check all effects, including unfinished creation. Recover proven identities or confirm failure without effects before retrying. Names alone prove nothing. Keep uncertainty pending, preserve resources and containers and report holds.
 
 ### Let the helper keep the record
 
-The [delivery helper](scripts/delivery.py) keeps the record, creates worktrees from an exact commit, tracks pending changes, compares live state, checks revisions and redacts evidence. Workers can write to one record at the same time. Set `deliver_dir` to the physical directory of this trusted skill. Before invocation verify that the script and `scripts/SHA256SUMS` are regular files from the same trusted release at that exact physical path, with no component redirected, and that the script matches its checksum.
+The [delivery helper](scripts/delivery.py) supports concurrent writers. Set `deliver_dir` to this trusted skill’s physical directory. Before use verify the script against `scripts/SHA256SUMS`. Require regular files from the same trusted release without redirected paths. If it is missing, fails these checks or can't run, keep the same record by hand.
 
 ```sh
-python3 "$deliver_dir/scripts/delivery.py" start
-python3 "$deliver_dir/scripts/delivery.py" worktree "$record" --branch "$name" --base "$oid" --path "$path" --purpose "$why" --creator "$who"
-python3 "$deliver_dir/scripts/delivery.py" reconcile "$record"
-python3 "$deliver_dir/scripts/delivery.py" revisions --base "$base_oid" --head "$head_oid" --target "$target"
+helper="$deliver_dir/scripts/delivery.py"
+python3 "$helper" start
+python3 "$helper" worktree "$record" --branch "$name" --base "$oid" --path "$path" --purpose "$why" --creator "$who"
+python3 "$helper" reconcile "$record"
+python3 "$helper" revisions --record "$record" --base "$base_oid" --head "$head_oid" \
+  --branch "refs/heads/$name" --target "refs/remotes/origin/$target" --worktree "$path"
 ```
 
-`--help` lists the other commands. Its output is evidence, never permission. `advanced`, `rewritten` and `used` are normal after your own work. Hold the affected step on `unproven`, `replaced`, `differs`, `unknown` or an unexpected `absent`. Keep the goal, allowed actions, deadline and limits in a file beside the record. Repository hooks don't run while it creates a worktree, so run project setup as its own step. If it is missing, fails these checks or can't run, keep the same record by hand.
+Use the record path from `start`, full refs and the head checkout. For a divergent candidate add `--integration "$tested_merge_oid"`. Verify its tree and ordered parents (base, head) against test evidence. Check live remotes separately or with `--remote` and `--remote-ref`.
+
+Output is evidence, never permission. Hold conflicts, moved checkouts, `unproven`, `replaced`, `differs`, `unknown` and unexpected absence. Record the goal, allowed actions, deadline and limits alongside. Worktree creation disables hook files and refuses uncertain hook configuration. Run setup separately.
 
 ## Check delivery conditions early
 
 For remote delivery, inspect the repository and host before implementation or adoption. Record the target, protections and approvals, permitted merge methods and queues, and effects of pushes, PRs and merges. Check provider settings, triggers, recent runs and billing blockers. Identify required and optional checks, local equivalents, and whether CI is enabled, absent by design, disabled, or unknown. Empty results alone settle nothing.
 
-For full delivery, check how the available tools could remove each planned task branch after merge. Can they bind deletion to the exact direct ref and reviewed tip, and for local branches exclude concurrent checkouts? Record and disclose early which refs you expect to remove or retain and why. Recheck eligibility at removal. If only manual cleanup is unavailable, the merge can still proceed when its own gates pass. If the merge itself could trigger unsafe deletion, apply the host-deletion checks below before enabling it.
+For full delivery, disclose early which branches tools can safely remove after merge and why. Require exact direct refs, reviewed tips and exclusion of concurrent local checkouts. Recheck at removal. Missing manual cleanup alone need not block merge. Apply host-deletion safeguards before any automatic trigger.
 
 Name automatic deployment triggers and environments. Clear merge authority that already covers the known routine deployment includes that effect. If unclear, disclose it and resolve authority before triggering it. Unexpected environments, manual deploys, releases and package publication need separate authority. Respect stricter caller limits.
 
@@ -80,15 +84,19 @@ Include these requirements in every implementation or repair prompt. Apply them 
 
 ## Obtain one independent review
 
-Use the review protocol directly in delivery mode, unless [the project names its own process](#use-the-projects-own-review-process). Freeze the candidate. Supply the worktree, exact base and head, neutral requirements, constraints, requested questions, existing review record, and available capacity to the lead. The lead keeps private review history away from reviewers. Record the verdicts per perspective. Reuse a current review for the same unchanged candidate unless the user requests another pass. Never run a second panel just because another skill called this one.
+Freeze the candidate. Use the review protocol in delivery mode unless [the project names its own process](#use-the-projects-own-review-process). Give the lead the checkout, base, head, neutral criteria, constraints, questions, review record and capacity. Withhold review history from reviewers. Record each perspective’s verdict. Reuse current verdicts across handoffs unless the user requests another pass.
 
 - **FINDINGS** — Account for every finding. Resolve disagreements with evidence. Batch necessary fixes locally to limit CI runs. Repeat verification and independent review of the full revised candidate with fresh agents for every required perspective.
 - **BLOCKED** — Preserve work and report missing evidence or the blocker. Do the same if fixes stall. A blocked item cannot advance.
-- **CLEAN** — Proceed only within the authorized stage. Require passing local checks (subject only to the documented baseline rule) and current clean verdicts covering every required perspective before local completion, pushes, PR creation or updates, and merge.
+- **CLEAN** — Stay within authority. Require passing local checks (subject to the baseline rule) before local completion, pushes, PR creation or updates, and merge. Require current clean verdicts for every required perspective at those stages except as specified below.
+
+### Opening a Coverage PR without review
+
+Only for Coverage, users may explicitly skip initial independent review up front or after local work. This waives the clean verdict solely to push the pinned candidate and open that PR. Name the unreviewed commit in the PR and final report and state that no independent review ran. Preserve prerequisites, project rules, approvals and checks. Never bypass findings or blocked reviews. Require independent review before further pushes, updates or merge.
 
 ### Use the project's own review process
 
-If the user or the project's instructions name a review process to run before merge, such as a review command or skill, use it instead of the panel. Take those instructions, and any repository scripts, skills, prompts and configuration the process uses, from the target branch, never from the change under review. Required approvals and other required hosted reviews are merge conditions and do not replace this review.
+Use any pre-merge review process named by the user or project instead of the panel. Source project instructions, scripts, skills, prompts and configuration from the target branch. Required approvals and hosted reviews remain separate merge conditions.
 
 - Give it the frozen candidate. Its reviewers must be independent of the author. Use fresh reviewers under the review protocol for independence it lacks or caller questions it omits. If it can review only what is on a PR and the candidate isn't there yet, use the panel to clear that push, then run the process on the PR and require it before merge. For a fix between passes, one fresh reviewer is enough to clear the push. If such a PR-only process meets a local-only delivery, the panel clears completion, and the report says the process has not run. If it cannot run for another reason, report BLOCKED. Never quietly switch to the panel.
 - Follow its own rules for repeating passes, and account for every finding as above. A pass that reports a defect is not final. An unresolved defect is still FINDINGS, whatever the process calls it.
