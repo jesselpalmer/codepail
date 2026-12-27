@@ -216,12 +216,26 @@ class Record:
             elif change == "allocated":
                 item["allocation"] = event["allocation"]
             elif change == "created":
+                if item["kind"] == "service":
+                    known, instance = item.setdefault("instances", []), event["identity"]["instance"]
+                    if instance not in known:
+                        known.append(instance)
                 if item.get("identity") and same(item["kind"], item["identity"], event["identity"]) == "replaced":
                     item["conflict"] = "two different identities were confirmed. Keep both and verify ownership"
+                    if item["kind"] == "service":
+                        item["conflict"] += ". If one was a mistake, confirm the right --identity with --instead-of"
                     continue
                 if item["kind"] == "service" and item.get("identity"):
                     continue  # A concurrent retry must not undo a removal.
                 item.update(state="created", identity=event["identity"], evidence=event.get("evidence"))
+            elif change == "corrected":
+                named = {event["identity"]["instance"], *event["mistaken"]}
+                # Another receipt or correction can arrive at the same moment, and then the conflict stays or was ended.
+                if item.get("conflict") and named.issuperset(item.get("instances", ())):
+                    del item["conflict"]
+                    if item.get("identity") != event["identity"]:  # Any removal so far was of the wrong instance.
+                        item["state"] = "created"
+                    item.update(identity=event["identity"], evidence=event["evidence"])
             elif change == "used" and event["consumer"] not in item["consumers"]:
                 item["consumers"].append(event["consumer"])
             elif change == "released":
@@ -552,6 +566,8 @@ def confirm(args, *, expected=None):
     record = Record(args.record)
     check_repository(record, args.repo)
     item = record.resource(args.id)
+    if getattr(args, "instead_of", None):
+        return correct(args, record, item)
     if item.get("conflict"):
         raise Refused(item["conflict"])
     # A late receipt for a different instance still counts, even after removal began or was recorded.
@@ -583,6 +599,22 @@ def confirm(args, *, expected=None):
     if saved.get("conflict"):
         raise Refused(saved["conflict"])
     return {"id": args.id, "state": "created", "identity": identity}, 0
+
+
+def correct(args, record, item):
+    """End a conflict between a service's instances by naming the right one and every mistaken one."""
+    if item["kind"] != "service" or not item.get("conflict"):
+        raise Refused("--instead-of only settles a conflict between a service's confirmed instances")
+    if not args.evidence:
+        raise Refused("say how you know which instance is right, with --evidence")
+    if args.identity in args.instead_of or {args.identity, *args.instead_of} != {*item["instances"]}:
+        raise Refused(f"name every confirmed instance once, as right or mistaken: {', '.join(item['instances'])}")
+    facts = {"identity": {"instance": args.identity}, "mistaken": args.instead_of}
+    record.add(args.id, "corrected", **facts, evidence=redact(args.evidence))
+    saved = record.resource(args.id)
+    if saved.get("conflict") or saved["identity"] != facts["identity"]:
+        raise Refused(saved.get("conflict") or "another correction at the same moment named another instance")
+    return {"id": args.id, "state": saved["state"], **facts}, 0
 
 
 def consumers(args):
@@ -1053,6 +1085,9 @@ def main(argv=None):
     command.add_argument("id")
     command.add_argument("--evidence", help="how you know this run created it")
     command.add_argument("--identity", help="a service's instance ID")
+    command.add_argument(
+        "--instead-of", action="append", help="an instance ID confirmed by mistake, to end a conflict, repeatable"
+    )
     for name in ("use", "release"):
         command = add(name, consumers, f"{'add' if name == 'use' else 'remove'} a consumer of a resource")
         command.add_argument("id")

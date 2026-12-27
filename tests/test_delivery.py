@@ -896,6 +896,60 @@ class Records(Delivery):
             self.refused("different identities", *settle)
             self.assertIn("refused", self.plan("service", stage, status=1))
 
+    def test_a_mistaken_instance_can_be_named_and_stays_in_the_history(self):
+        self.start()
+        for stage in ("created", "pending removal", "removed"):
+            for right, wrong in (("db-A", "db-B"), ("db-B", "db-A")):
+                with self.subTest(stage=stage, right=right):
+                    name = self.plan("service", f"{stage} {right}")["id"]
+                    confirm = ("confirm", self.record, name, "--identity")
+                    self.call(*confirm, "db-A", "--evidence", "receipt")
+                    self.refused("only settles a conflict", *confirm, "db-B", "--instead-of", "db-A")
+                    if stage != "created":
+                        self.call("removing", self.record, name, "--operation", "stop")
+                    if stage == "removed":
+                        self.call("settle", self.record, name, "removed", "--evidence", "gone")
+                    self.refused("different identities", *confirm, "db-B", "--evidence", "receipt")
+                    self.refused("different identities", *confirm, right, "--evidence", "receipt")
+                    self.refused("say how you know", *confirm, right, "--instead-of", wrong)
+                    proof = ("--evidence", "the provider lists one instance")
+                    self.refused("name every confirmed", *confirm, right, "--instead-of", "db-C", *proof)
+                    self.refused("name every confirmed", *confirm, right, "--instead-of", right, *proof)
+                    self.refused("name every confirmed", "confirm", self.record, name, "--instead-of", wrong, *proof)
+                    fixed = self.call(*confirm, right, "--instead-of", wrong, *proof)
+                    # A recorded removal counts only for the instance it removed.
+                    self.assertEqual(fixed["state"], stage if right == "db-A" else "created")
+                    row = next(r for r in self.call("show", self.record)["resources"] if r["id"] == name)
+                    self.assertEqual((row["identity"], row["instances"]), ({"instance": right}, ["db-A", "db-B"]))
+                    self.assertEqual((row["history"][-1], "conflict" in row), ("corrected", False))
+                    self.refused("different identities", *confirm, wrong, "--evidence", "receipt")
+
+    def test_a_correction_covers_only_what_it_named(self):
+        self.start()
+        name = self.plan("service", "database")["id"]
+        confirm = ("confirm", self.record, name, "--evidence", "receipt", "--identity")
+        self.call(*confirm, "db-A")
+        self.refused("different identities", *confirm, "db-B")
+        add = delivery.Record.add
+        for other, words in ((("db-B", "db-A"), "another correction"), (("db-C",), "different identities")):
+
+            def late(record, *args, other=other, **facts):
+                """Another writer gets in just before this correction."""
+                with patch.object(delivery.Record, "add", add):
+                    if len(other) == 1:
+                        record.add(name, "created", identity={"instance": other[0]}, evidence="receipt")
+                    else:
+                        found = {"identity": {"instance": other[0]}, "mistaken": [other[1]]}
+                        record.add(name, "corrected", **found, evidence="x")
+                add(record, *args, **facts)
+
+            with self.subTest(words), patch.object(delivery.Record, "add", late), patch("builtins.print") as shown:
+                given = (*confirm, "db-A", "--instead-of", "db-B")
+                self.assertEqual(delivery.main(["--repo", str(self.repo), *map(str, given)]), 1)
+                self.assertIn(words, shown.call_args[0][0])
+            self.refused("different identities", *confirm, "db-A")  # Now db-B is the recorded one.
+        self.assertIn("conflict", self.call("show", self.record)["resources"][0])
+
     def test_simultaneous_service_receipts_preserve_the_conflict(self):
         self.start()
         name = self.plan("service", "database")["id"]
