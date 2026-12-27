@@ -684,7 +684,7 @@ skills:
     - skill: prune
       basis: editorial
   deliver:
-    reviewed: '0e6c10dcb083'
+    reviewed: 'c0f6d640d05c'
     job: build
     line: 'Take one change through tests, independent review and a PR.'
     reach: publishes
