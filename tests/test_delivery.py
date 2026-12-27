@@ -313,6 +313,35 @@ class Records(Delivery):
                 rows = self.call("show", self.record)["resources"]
                 self.assertEqual({row["state"] for row in rows}, {"pending creation"})
 
+    def old_git(self):
+        """Put a Git first on PATH that lacks `worktree list -z`, as before 2.36."""
+        folder = self.root / "bin"
+        folder.mkdir()
+        real = shutil.which("git")
+        (folder / "git").write_text(
+            '#!/bin/sh\ncase " $* " in *" worktree list "*" -z "*) echo "error: unknown switch" >&2; exit 129;; esac\n'
+            f'exec "{real}" "$@"\n'
+        )
+        (folder / "git").chmod(0o755)
+        os.environ["PATH"] = f"{folder}{os.pathsep}{os.environ['PATH']}"
+
+    def test_git_without_a_null_separated_worktree_list(self):
+        self.old_git()
+        self.start()
+        ids = self.worktree()["ids"]
+        self.assertEqual((self.live(ids["branch"]), self.live(ids["worktree"])), ("unchanged", "unchanged"))
+        self.git("worktree", "move", str(self.root / "topic"), str(self.root / "a folder"))
+        self.status = 3
+        self.assertEqual(self.live(ids["worktree"]), "moved")
+        for name in ("odd\nbranch refs/heads/main", "odd\n\nworktree /elsewhere"):
+            with self.subTest(name):
+                path = self.root / name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                self.git("worktree", "add", "-q", "--detach", str(path), self.base)
+                self.refused("can't be read safely", "reconcile", self.record)
+                self.refused("can't be read safely", *self.arguments("new", "new"))
+                self.git("worktree", "remove", str(path))
+
     def test_hooks_do_not_run(self):
         self.start()
         hook = self.repo / ".git/hooks/post-checkout"
@@ -698,7 +727,11 @@ class Records(Delivery):
         made = self.worktree()
         name = made["ids"]["worktree"]
         self.call("removing", self.record, name, "--operation", "git worktree remove topic")
-        moved = self.root / "moved\ncheckout"
+        probe = subprocess.run(
+            ["git", "worktree", "list", "--porcelain", "-z"], cwd=self.repo, capture_output=True, check=False
+        )
+        # Before 2.36 Git can't list a path with a line break safely, and the helper refuses it.
+        moved = self.root / ("moved checkout" if probe.returncode else "moved\ncheckout")
         self.git("worktree", "move", made["path"], str(moved))
         rows = self.call("reconcile", self.record, status=3)["resources"]
         row = next(r for r in rows if r["id"] == name)

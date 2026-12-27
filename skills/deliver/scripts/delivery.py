@@ -91,12 +91,28 @@ def commit(name, cwd):
 
 
 def worktrees(cwd):
+    listed = git("worktree", "list", "--porcelain", "-z", cwd=cwd, check=False)
+    if listed is None:
+        listed = worktree_lines(cwd)
     found = []
-    for block in git("worktree", "list", "--porcelain", "-z", cwd=cwd).split("\0\0"):
+    for block in listed.split("\0\0"):
         entry = {line.partition(" ")[0]: line.partition(" ")[2] for line in block.split("\0") if line}
         if "worktree" in entry:
             found.append(entry)
     return found
+
+
+def worktree_lines(cwd):
+    """The same list from Git before 2.36, which lacks -z and prints a path with a line break as it is."""
+    common = Path(repository(cwd)["common_dir"])
+    # The list shows these paths and the main checkout's, which comes from the common folder.
+    paths = [str(common)]
+    for file in common.glob("worktrees/*/gitdir"):
+        paths.append(file.read_bytes().decode(errors="replace").removesuffix("\n"))
+    listed = git("worktree", "list", "--porcelain", cwd=cwd)
+    if any(re.search(r"[\r\n]", path) for path in paths) or re.search(r"(?m)^worktree (?!/)", listed):
+        raise Refused("a worktree's path can't be read safely with this Git. Use Git 2.36 or later")
+    return listed.replace("\n", "\0")
 
 
 def repository_filters(path):
