@@ -732,7 +732,7 @@ class Assessment(GitCase):
         self.assertEqual(self.assess(*remote)["named_commits"], [])
         (row,) = self.assess(*remote, "--search", "release")["named_commits"]
         self.assertEqual((row["revision"], row["path"]), ("release", "job"))
-        self.assertIn("can't be searched", self.assess(*remote, "--search", "gone", status=3)["error"])
+        self.assertIn("can't be the target or be searched", self.assess(*remote, "--search", "gone", status=3)["error"])
 
     def test_a_remote_ref_from_no_configured_remote(self):
         self.git("update-ref", "refs/remotes/old/topic", self.tip)
@@ -781,6 +781,12 @@ class Assessment(GitCase):
         for search in ("refs/heads/release", release):
             (row,) = self.assess(*args, search)["named_commits"]
             self.assertEqual((row["revision"], row["path"]), (search, "job"))
+
+    def test_head_is_refused_as_a_target(self):
+        for name in ("HEAD", "HEAD^0"):
+            error = self.assess(target=name, status=3)["error"]
+            self.assertIn("HEAD depends on the checkout", error)
+            self.assertNotIn("ambiguous", error)
 
     def test_an_unusable_target(self):
         self.assertIn("not a commit", self.assess("--branch", "refs/heads/topic", target="gone", status=3)["error"])

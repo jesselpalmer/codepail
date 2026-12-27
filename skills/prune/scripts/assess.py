@@ -244,6 +244,8 @@ class Repository:
     def resolve(self, revision):
         """Pin a branch or a commit ID from the same snapshot used to judge the candidates."""
         name = revision.removesuffix("^0")  # An explicit request for the commit alone.
+        if name == "HEAD":
+            raise GitError("HEAD depends on the checkout. Give the full branch ref or commit ID you mean")
         matches = self.matching_refs(name)
         hex_id = re.fullmatch("[0-9a-fA-F]{4,64}", name)
         objects = git("rev-parse", f"--disambiguate={name}").split() if hex_id else []
@@ -251,7 +253,7 @@ class Repository:
         objects = [oid for oid in objects if oid.startswith(name.lower())]
         # Root refs such as ORIG_HEAD are omitted by ordinary for-each-ref output.
         root = re.fullmatch(r"[A-Z_]+", name) and Path(git("rev-parse", "--git-path", name).strip()).exists()
-        if root or len(matches) + len(objects) > 1 or name == "HEAD" or (matches and hex_id and len(name) in (40, 64)):
+        if root or len(matches) + len(objects) > 1 or (matches and hex_id and len(name) in (40, 64)):
             raise GitError(f"{name} is ambiguous. Give a full branch ref or commit ID")
         ref = next(iter(matches), "")
         if ref:
@@ -261,7 +263,7 @@ class Repository:
         else:
             oid = next(iter(objects), "")
         if not oid or git("cat-file", "-t", oid, check=False) != "commit\n":
-            raise GitError(f"{revision} is not a commit ID or branch here, so it can't be searched")
+            raise GitError(f"{revision} is not a commit ID or branch here, so it can't be the target or be searched")
         return (ref if revision == name else ""), oid
 
     def remove(self, removing):
