@@ -1,6 +1,7 @@
 {
   "about": "Trigger evals: realistic requests that do not name a skill. `skill` is the one skill an agent with every codepail skill installed should load first, or null when none fits. `also` lists other skills that are a fair first pick. The runner turns these into skill-creator's per-skill {query, should_trigger} sets, so every query that expects another skill or none is a near-miss negative for the rest.",
   "queries": [
+    {"skill": "backlog", "query": "Two open tickets overlap. #41 needs a CSV export and #42 needs the same export with date filtering. Rewrite these tickets to remove duplication. Show me a draft only."},
     {"skill": "backlog", "query": "we have like 40 issues from the beta feedback form, can you split the big ones into smaller tickets and merge the duplicates? just show me the proposed changes first"},
     {"skill": "backlog", "query": "Draft GitHub issues for the launch checklist in docs/launch.md, one per item, with acceptance criteria. Don't create them yet."},
     {"skill": "backlog", "query": "Move our Trello cards for the mobile app into GitHub issues with the same labels and keep links back to the cards"},
@@ -41,6 +42,7 @@
     {"skill": "do-the-things", "query": "just take care of the 1.0 milestone end to end: figure out which open issues are already done, ship what still matters for 1.0, merge what's ready and clean up after"},
     {"skill": "do-the-things", "query": "Figure out what still needs doing for the pilot from our issues and roadmap, then get it built and merged, and tell me where things stand when you're done"},
 
+    {"skill": "panel", "query": "Have independent reviewers assess these skill files from several perspectives and report their verdicts."},
     {"skill": "panel", "query": "Get three independent reviewers to look at this migration plan and tell me where they disagree"},
     {"skill": "panel", "query": "I want a panel review of PR 301 from fresh eyes, security and performance especially. Read-only."},
     {"skill": "panel", "query": "have multiple independent subagents review my SKILL.md and give a verdict with evidence"},
@@ -56,6 +58,7 @@
     {"skill": "ready", "query": "Assess whether the offline mode feature is ready for the 2.3 milestone. Don't change anything."},
     {"skill": "ready", "query": "The export feature works every time I try it. Is that enough to open it to all customers, or is something still blocking the launch?"},
 
+    {"skill": "reconcile", "query": "Two open tickets overlap. #41 needs a CSV export and #42 needs the same export with date filtering. Verify what has shipped on main. Report only."},
     {"skill": "reconcile", "query": "Our GitHub project board says half these items are in progress, but I think some shipped weeks ago. Audit the board against the code."},
     {"skill": "reconcile", "query": "check which open issues are actually already fixed on main and which closed ones aren't really done"},
     {"skill": "reconcile", "query": "The roadmap doc claims SSO and audit logs are shipped. Verify against the code and propose corrections to the doc and issues."},
@@ -65,6 +68,7 @@
     {"skill": "release", "query": "We removed a deprecated config option and added two endpoints since the last tag. Work out the next version number and what has to land before we tag and publish it."},
     {"skill": "release", "query": "draft release notes for 1.8 and prepare the version bump PR, don't publish anything yet"},
 
+    {"skill": "retro", "query": "Review the last time these skills ran in this project and tell me what to improve."},
     {"skill": "retro", "query": "Looking back at this chat, which of the skills went badly and how should their instructions change?"},
     {"skill": "retro", "query": "I had to correct you on the review step three times today. What should change in the skill so that stops happening?"},
     {"skill": "retro", "query": "do a quick retrospective on how the delivery skill worked in this session"},
@@ -81,6 +85,7 @@
     {"skill": "test-drive", "query": "Can you confirm the timeout fix works against the running service? The unit tests pass but I don't trust them."},
     {"skill": "test-drive", "query": "Poke at the import feature on this branch with weird files and tell me what falls over. Don't fix anything."},
 
+    {"skill": "triage", "query": "Two open tickets overlap. #41 needs a CSV export and #42 needs the same export with date filtering. Pick one ticket to start next. Just give me the recommendation."},
     {"skill": "triage", "query": "Rank our open issues against the goal of reducing churn and tell me what to do first"},
     {"skill": "triage", "query": "pick one ticket we can finish for Friday's demo"},
     {"skill": "triage", "query": "Group the duplicate bug reports, flag what's blocked on a decision, and propose what can run in parallel. Read-only."},
@@ -90,6 +95,7 @@
     {"skill": "wrap", "query": "Write a handoff so I can pick this up tomorrow: progress, which checks ran, loose ends"},
     {"skill": "wrap", "query": "I'm done for the day. Clean up the branches you created this session and give me a summary"},
 
+    {"skill": null, "query": "Review the instructions in these skill files and tell me what to improve."},
     {"skill": null, "query": "What does git rebase --onto do? Give me an example."},
     {"skill": null, "query": "Write a Python function that parses ISO 8601 durations like PT1H30M"},
     {"skill": null, "query": "Explain the difference between unit, integration and end-to-end tests"},
