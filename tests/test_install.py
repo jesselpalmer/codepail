@@ -30,6 +30,7 @@ CHAINS = {
     "coverage": ["triage", "panel", "prune", "deliver", "coordinate", "ci", "wrap", "coverage"],
     "ci": ["panel", "prune", "deliver", "coordinate", "ci"],
     "ready": ["ready"],
+    "test-drive": ["test-drive"],
     "design": ["panel", "design"],
     "retro": ["retro"],
     "wrap": ["prune", "wrap"],

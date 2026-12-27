@@ -132,6 +132,7 @@ These files use the same prompt conventions. Each file's introduction states its
 - [`coverage`](coverage.md)
 - [`ci`](ci.md)
 - [`ready`](ready.md)
+- [`test-drive`](test-drive.md)
 - [`design`](design.md)
 - [`retro`](retro.md)
 - [`wrap`](wrap.md)

@@ -25,7 +25,7 @@ The result was **unchanged**: all four runs missed the same fault, a repeated re
 | | A, plain | B, automatic |
 | --- | --- | --- |
 | Condition | `plain` | `worktree`, this checkout's skills |
-| Skills installed | None | All 17 |
+| Skills installed | None | All of them |
 | Request | The task | The same task, byte for byte |
 
 Everything else is the same: client, model, effort, limits, project and scorer. Each run starts in a clean home folder, whose name doesn't mention Codepail. The order is shuffled from a fixed seed. Every run that was planned is counted, also when B loads nothing or the wrong skill.
@@ -134,7 +134,7 @@ python3 evals/cloud_check.py score --cases ../private-cases --case my-case --pat
 
 Fill this in with counts from one experiment and link its report. Leave a line blank rather than guess.
 
-1. **Question.** Does adding 17 skills improve finished work when nobody names one?
+1. **Question.** Does adding every Codepail skill improve finished work when nobody names one?
 2. **Setup.** Case, client, model, effort, commit, pairs, limits, and what differs between A and B.
 3. **One failure.** What the tests missed in one run, and the program that got past them.
 4. **Comparison.** Full passes of A and B, won, lost, tied and incomplete. Then, apart from that: listed, loaded first, loaded later, never loaded. Then time, tokens and cost.

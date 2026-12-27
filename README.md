@@ -6,7 +6,7 @@
 
 <p align="center">
   <a href="https://github.com/jesselpalmer/codepail/actions/workflows/ci.yml?query=branch%3Amain"><img src="https://img.shields.io/github/actions/workflow/status/jesselpalmer/codepail/ci.yml?branch=main&label=CI" alt="CI status"></a>
-  <a href="skills"><img src="https://img.shields.io/badge/skills-17-6B2B20" alt="17 skills"></a>
+  <a href="skills"><img src="https://img.shields.io/badge/skills-18-6B2B20" alt="18 skills"></a>
   <a href="https://agentskills.io/specification"><img src="https://img.shields.io/badge/format-Agent%20Skills-6B2B20" alt="Agent Skills format"></a>
   <a href="https://www.conventionalcommits.org/en/v1.0.0/"><img src="https://img.shields.io/badge/commits-Conventional-6B2B20" alt="Conventional Commits"></a>
   <a href="LICENSE"><img src="https://img.shields.io/github/license/jesselpalmer/codepail?color=6B2B20" alt="License: MIT"></a>
@@ -41,6 +41,7 @@ Choose the skill that matches your goal. Each one works directly in a chat with 
 | [`deliver`](skills/deliver/SKILL.md) | `deliver Fix issue #42 and leave the PR open.` | `panel`, `prune` |
 | [`coordinate`](skills/coordinate/SKILL.md) | `coordinate Finish onboarding locally, up to two changes.` | `panel`, `prune`, `deliver` |
 | [`coverage`](skills/coverage/SKILL.md) | `coverage Find gaps in checkout retries and add regression tests.` | `triage`, `panel`, `prune`, `deliver`, `coordinate`, `ci`, `wrap` |
+| [`test-drive`](skills/test-drive/SKILL.md) | `test-drive Run the checkout change and try to break it.` | Nothing |
 | [`ci`](skills/ci/SKILL.md) | `ci Diagnose the failures on PR #42.` | `panel`, `prune`, `deliver`, `coordinate` |
 | [`deps`](skills/deps/SKILL.md) | `deps audit only` | `panel`, `prune`, `deliver`, `coordinate` |
 | [`release`](skills/release/SKILL.md) | `release Plan the next release and draft the notes.` | `panel`, `prune`, `deliver` |
@@ -62,12 +63,12 @@ Every agent can also choose a skill on its own when your request matches the ski
 
 ## Install
 
-You don't need Python to install Codepail. Most agents can install it from this repository with their own commands. Pick the row for your agent. Each way can install all 17 skills, and all but the plugins can also install only the ones you name.
+You don't need Python to install Codepail. Most agents can install it from this repository with their own commands. Pick the row for your agent. Each way can install all 18 skills, and all but the plugins can also install only the ones you name.
 
 | Agent | Install with | Checked |
 | --- | --- | --- |
 | Claude Code | [Its plugin commands](#install-as-a-claude-code-plugin) | Installed; a skill ran from the plugin loaded locally |
-| Claude chats, Cowork and cloud sessions | [The plugin on your claude.ai account](#claude-apps-and-cloud-sessions) | All 17 skills listed in a cloud session; running one there not yet checked |
+| Claude chats, Cowork and cloud sessions | [The plugin on your claude.ai account](#claude-apps-and-cloud-sessions) | All 17 skills at the time listed in a cloud session on 2026-12-24; running one there not yet checked |
 | Codex, GitHub Copilot CLI | [Their plugin commands](#install-as-a-codex-or-copilot-plugin) | Installed; running a skill not yet checked |
 | Gemini CLI | [`gemini skills install`](#install-with-gemini-cli) | Installed; running a skill not yet checked |
 | Antigravity, Grok Build, OpenCode and other agents | [The skills CLI](#install-with-the-skills-cli) or `npx codepail`, which need Node.js | Installed; not yet checked in these agents |
@@ -95,7 +96,7 @@ Use either the plugin or skills in `~/.claude/skills`, not both. With both, Clau
 
 ### Claude apps and cloud sessions
 
-Claude chats on claude.ai and in the desktop and mobile apps, Cowork, and cloud sessions such as Claude Code on the web load what is on your claude.ai account, not the folders or plugins on your computer. Add the plugin to your account once, and every new cloud session has all 17 skills, in any repository. You don't need to name one: ask for what you want, and Claude can choose a skill from its description.
+Claude chats on claude.ai and in the desktop and mobile apps, Cowork, and cloud sessions such as Claude Code on the web load what is on your claude.ai account, not the folders or plugins on your computer. Add the plugin to your account once, and every new cloud session has all 18 skills, in any repository. You don't need to name one: ask for what you want, and Claude can choose a skill from its description.
 
 1. On claude.ai, click **Plugins** in the sidebar, or **Customize** > **Plugins** in older layouts. Choose **Add** > **Add marketplace**, choose to add it from a repository, and enter `jesselpalmer/codepail`.
 2. Open **Codepail** in that marketplace and click **Add**. Check that it's turned on in [your plugins](https://claude.ai/customize/plugins/yours).
@@ -355,6 +356,17 @@ coverage Cover the two highest-risk independent gaps in parallel. Leave both PRs
 ```
 
 If you installed the original standalone skill, rerun `python3 install.py coverage` to link its helpers.
+
+### Test drive
+
+Run `test-drive` to check a change in the running product instead of trusting the tests alone. It follows the project's own `verify` or run instructions when there are some, and otherwise works out how to start the website, CLI, service, library or app. Then it tries to break the change and reports **WORKS**, **BROKEN** or **UNVERIFIED** with the steps it ran. If the product doesn't start, the change stays unverified. It reports faults without fixing them.
+
+```text
+test-drive Confirm the double-submit fix.
+test-drive Save the steps as a project skill when you are done.
+```
+
+The skill isn't called `verify`, because in Claude Code a personal skill hides a project skill with the same name. Your project's own `verify` skill keeps working beside it, and `test-drive` can write one for you. By default, Claude Code 2.1.286 and later also [tells Claude to run a `verify` skill before each commit](https://code.claude.com/docs/en/skills), except for changes to docs or tests, when a project or personal one is in place at the start of the session.
 
 ### Dependency maintenance
 

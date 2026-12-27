@@ -20,6 +20,7 @@
     {"skill": "coverage", "query": "Our coverage is at 61% and the team wants 80. Add the tests that matter most, not just line-count padding."},
     {"skill": "coverage", "query": "look at the diff on this branch and tell me which new branches of logic aren't exercised by any test"},
     {"skill": "coverage", "query": "Bugs keep getting past the date parser's tests. Work out which edge cases they don't cover, like leap years or time zones, and add the missing ones"},
+    {"skill": "coverage", "query": "Checkout retries work when I click through them, but nothing automated protects that. Work out what could regress, like a double charge, and add the tests that would catch it."},
 
     {"skill": "deliver", "query": "Take issue 87 from fix to merged PR: implement it, get it independently reviewed, open the PR and merge when green"},
     {"skill": "deliver", "query": "Adopt the open PR from the contractor, finish the remaining TODOs, get it reviewed and land it"},
@@ -53,6 +54,7 @@
     {"skill": "ready", "query": "Are we ready to launch the public beta on Monday? Give me a go/no-go with blockers"},
     {"skill": "ready", "query": "what's left before the pilot with the first customer? list blockers and unknowns in priority order"},
     {"skill": "ready", "query": "Assess whether the offline mode feature is ready for the 2.3 milestone. Don't change anything."},
+    {"skill": "ready", "query": "The export feature works every time I try it. Is that enough to open it to all customers, or is something still blocking the launch?"},
 
     {"skill": "reconcile", "query": "Our GitHub project board says half these items are in progress, but I think some shipped weeks ago. Audit the board against the code."},
     {"skill": "reconcile", "query": "check which open issues are actually already fixed on main and which closed ones aren't really done"},
@@ -74,6 +76,11 @@
     {"skill": "start-task", "query": "add a unit test for the slugify helper. other sessions are working in this checkout too"},
     {"skill": "start-task", "query": "Resume the work on the auth-refresh branch in its worktree from yesterday"},
 
+    {"skill": "test-drive", "query": "I just changed how the CLI handles --output. Actually run it and try to break it before I ship"},
+    {"skill": "test-drive", "query": "open the app in a browser and make sure the new signup form really works, double clicks and page reloads included"},
+    {"skill": "test-drive", "query": "Can you confirm the timeout fix works against the running service? The unit tests pass but I don't trust them."},
+    {"skill": "test-drive", "query": "Poke at the import feature on this branch with weird files and tell me what falls over. Don't fix anything."},
+
     {"skill": "triage", "query": "Rank our open issues against the goal of reducing churn and tell me what to do first"},
     {"skill": "triage", "query": "pick one ticket we can finish for Friday's demo"},
     {"skill": "triage", "query": "Group the duplicate bug reports, flag what's blocked on a decision, and propose what can run in parallel. Read-only."},
@@ -94,6 +101,7 @@
     {"skill": null, "query": "What's a good structure for a standup update?"},
     {"skill": null, "query": "Generate a logo for our new CLI tool"},
     {"skill": null, "query": "Is it safe to run npm audit fix --force? What does it change?"},
-    {"skill": null, "query": "Explain what a git worktree is and when people use one"}
+    {"skill": null, "query": "Explain what a git worktree is and when people use one"},
+    {"skill": null, "query": "Start the dev server and give me the URL"}
   ]
 }

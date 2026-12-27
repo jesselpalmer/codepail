@@ -13,6 +13,7 @@ Would link      /home/you/.agents/skills/backlog -> /home/you/codepail/skills/ba
 Would link      /home/you/.agents/skills/ci -> /home/you/codepail/skills/ci
 Would link      /home/you/.agents/skills/wrap -> /home/you/codepail/skills/wrap
 Would link      /home/you/.agents/skills/coverage -> /home/you/codepail/skills/coverage
+Would link      /home/you/.agents/skills/test-drive -> /home/you/codepail/skills/test-drive
 Would link      /home/you/.agents/skills/ready -> /home/you/codepail/skills/ready
 Would link      /home/you/.agents/skills/design -> /home/you/codepail/skills/design
 Would link      /home/you/.agents/skills/retro -> /home/you/codepail/skills/retro
@@ -30,6 +31,7 @@ Would link      /home/you/.claude/skills/backlog -> /home/you/codepail/skills/ba
 Would link      /home/you/.claude/skills/ci -> /home/you/codepail/skills/ci
 Would link      /home/you/.claude/skills/wrap -> /home/you/codepail/skills/wrap
 Would link      /home/you/.claude/skills/coverage -> /home/you/codepail/skills/coverage
+Would link      /home/you/.claude/skills/test-drive -> /home/you/codepail/skills/test-drive
 Would link      /home/you/.claude/skills/ready -> /home/you/codepail/skills/ready
 Would link      /home/you/.claude/skills/design -> /home/you/codepail/skills/design
 Would link      /home/you/.claude/skills/retro -> /home/you/codepail/skills/retro
