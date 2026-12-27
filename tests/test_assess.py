@@ -1,5 +1,6 @@
 """Check that the cleanup assessment finds every reason to keep something, and changes nothing."""
 
+import hashlib
 import json
 import os
 import runpy
@@ -7,6 +8,7 @@ import subprocess
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_delivery import GitCase
@@ -686,6 +688,86 @@ class Assessment(GitCase):
         self.assertEqual((row["commit"], row["path"], row["lines"]), (old, "job", [1, 2, 3, 4, 5]))
         self.assertEqual(row["mentions"], 6)  # Only the first five line numbers are displayed.
         self.assertEqual(found["candidates"][0]["verdict"], "unknown")
+
+    def test_short_ids_in_every_kind_of_git_command(self):
+        old = self.leave_old_history()
+        short = old[:6]
+        read = f"""\
+git -C "my repo" show {short}:kept
+git -c user.name='a b' show {short}
+git restore --source={short} kept
+git restore -s{short} kept
+git commit -C{short}
+git log --format='%h|%s' {short}
+git log --format='%h # %s -- %b' {short}
+{{"run": "git show \\"{short}\\""}}
+print("git show {short}\\n")
+run("git log\\n{short}")
+[git show {short}]
+Run git show {short}, then git show main.
+Then run git show {short}.
+["git", "show", "{short}"]
+run_git("show", "{short}")
+x = "git log -- kept", "git show {short}"
+git diff main -- kept | git show {short}
+git merge {short}
+git rebase --onto main {short}
+git revert {short}
+git blame {short} -- kept
+git branch back {short}
+git tag back {short}
+git push origin +{short}:refs/heads/back
+git show {short}~1 {short}^{{tree}}
+"""
+        skip = f"""\
+git show main -- {short} {short}
+git show main # {short}
+git show main:{short}/kept origin/{short} topic-{short} {short}.txt x{short} {short}x v1.{short}
+echo {short}
+legit {short}
+"""
+        # Every line on its own, so that one match can't stand in for another.
+        files = {f"read{number:02}": line for number, line in enumerate(read.splitlines())}
+        (self.repo / "read").mkdir()
+        for name, line in files.items():
+            (self.repo / "read" / name).write_text(line)
+        self.commit("read it", skip=skip)
+        found = [row["path"] for row in self.assess("--branch", "refs/heads/topic")["named_commits"]]
+        self.assertEqual(found, [f"read/{name}" for name in files])
+
+    def test_ids_after_a_lone_carriage_return_or_odd_bytes(self):
+        old = self.leave_old_history()
+        for number, oid in enumerate((old, old[:6])):
+            end = oid.encode()
+            for name, data in {
+                "cr": b"echo git log main\rshow " + end + b"\r",
+                "comment": b"git log # main\rgit show " + end + b"\r",
+                "crlf": b"git show " + end + b"\r\n",
+                "nul": b"git\0show\0" + end + b"\0",
+                "latin": b"git log --grep=\xe9 " + end + b"\n",
+            }.items():
+                (self.repo / f"{name}{number}").write_bytes(data)
+        odd = "line\nbreak\rand \u00e9"
+        (self.repo / odd).write_text(f"git show {old[:6]}\n")
+        self.commit("read it")
+        names = ("cr", "comment", "crlf", "nul", "latin")
+        expected = {f"{name}{number}" for name in names for number in (0, 1)} | {odd}
+        for locale in ("C", "C.UTF-8", "en_US.UTF-8"):
+            with self.subTest(locale=locale), mock.patch.dict(os.environ, LC_ALL=locale, PYTHONUTF8="1"):
+                found = self.assess("--branch", "refs/heads/topic")
+                self.assertEqual({row["path"] for row in found["named_commits"]}, expected)
+                self.assertNotIn("could not be fully searched", json.dumps(found))
+
+    def test_the_search_stays_fast_in_files_full_of_hashes(self):
+        old = self.leave_old_history()
+        hashes = [hashlib.sha256(str(number).encode()).hexdigest() for number in range(20000)]
+        lock = "".join(f'checksum = "{name}"\n' for name in hashes)
+        minified = ";".join(f'git="{name}"' for name in hashes)
+        self.commit("lock", lock=lock + f"git show {old[:6]}\n", minified=minified + f";git show {old}")
+        command = [sys.executable, "-B", str(SCRIPT), "--target", "main", "--branch", "refs/heads/topic"]
+        # It takes about a second. Searching for both kinds of ID at once took minutes.
+        done = subprocess.run(command, cwd=self.repo, capture_output=True, check=True, timeout=30)
+        self.assertEqual([row["path"] for row in json.loads(done.stdout)["named_commits"]], ["lock", "minified"])
 
     def test_a_negative_revision_in_a_git_command_still_reads_the_commit(self):
         old = self.leave_old_history()

@@ -73,7 +73,7 @@ The helper sees the current checkout’s Git configuration. Check worktree-speci
 
 `named_commits` lists possible readers of commits the removal would drop. Search the target and add `--search` for each other maintained branch. Apply rule 2 to each match. A mention in prose needs no hold. For a remote the helper counts no tags, because it can't see which ones are there.
 
-The helper looks for IDs of seven or more hex digits in text and four to six in common single-line commands such as `git -C . show ab1234:file` and `git --no-pager diff main..ab1234`. Check possible commit matches even when other objects share the prefix. For remote removals, another clone may lack a conflicting local tag, so check those matches too. Before removing the last ref, check other commands and options, variables, aliases, multiline or generated scripts, link targets, submodule entries and UTF-16 separately. Keep the ref if a possible reader remains unresolved.
+The helper finds full and abbreviated IDs, but one shorter than seven digits only when it follows the word `git` on the same line. A match can be a coincidence, such as a word or number that begins a commit ID, so read each one. Before removing the last ref, look yourself in the places it can't see, where this repository uses them: short IDs set in a variable, option file or alias or split over several lines, generated scripts, link targets, submodule entries and UTF-16 files. Apply rule 2 to the readers you find. A script that takes its revision from the caller names no commit, so it holds nothing by itself.
 
 No verdict gives permission. Everything under `still_to_check` remains yours to verify. If the helper can't run, check the same facts with Git.
 
