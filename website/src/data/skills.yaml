@@ -1615,7 +1615,7 @@ skills:
     - A repository with manifests and lockfiles. They are read locally before any lookup.
     - An approved advisory source. A lookup that would disclose your package inventory needs approval for that data and destination.
     - A disposable isolated environment for any command that could load untrusted code. Without safe execution it falls back to static evidence.
-    - 'For repairs: the coordinate, deliver, panel and prune skills from the same installation, which the installer adds. If one is missing or incompatible it finishes the audit and stops before repairs. Audits work independently.'
+    - 'For repairs: the coordinate, deliver, panel and prune skills from the same installation, which the installer adds. If one is missing or incompatible it finishes the audit and stops before repairs. Repairs continue without test-drive, which the installer also adds. Audits work independently.'
     needsEvidence:
     - quote: Read manifests and locks locally before lookups.
       source: skills/deps/SKILL.md

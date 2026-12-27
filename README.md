@@ -272,11 +272,12 @@ To check another agent, restart it and ask it to list its skills. If they are mi
 ## How the skills work together
 
 ```text
-deps          Finds and verifies dependency problems
-  coordinate  Schedules independent items
-    deliver   Takes one change through its requested stopping point
-      panel   Reviews the exact candidate and returns a verdict
-      prune   Supplies the cleanup rules for eligible merged resources
+deps              Finds and verifies dependency problems
+  coordinate      Schedules independent items
+    deliver       Takes one change through its requested stopping point
+      test-drive  Tries changed product behavior before review
+      panel       Reviews the exact candidate and returns a verdict
+      prune       Supplies the cleanup rules for eligible merged resources
 ```
 
 The same lead follows the linked instructions. Each step returns to its caller. Entering another skill never expands permissions, resets the stopping point, or starts another management layer.
