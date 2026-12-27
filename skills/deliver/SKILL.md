@@ -79,11 +79,23 @@ Include these requirements in every implementation or repair prompt. Apply them 
 
 ## Obtain one independent review
 
-Use the review protocol directly in delivery mode. Freeze the candidate. Supply the worktree, exact base and head, neutral requirements, constraints, requested questions, existing review record, and available capacity to the lead. The lead keeps private review history away from reviewers. Record the verdicts per perspective. Reuse a current review for the same unchanged candidate unless the user requests another pass. Never run a second panel just because another skill called this one.
+Use the review protocol directly in delivery mode, unless [the project names its own process](#use-the-projects-own-review-process). Freeze the candidate. Supply the worktree, exact base and head, neutral requirements, constraints, requested questions, existing review record, and available capacity to the lead. The lead keeps private review history away from reviewers. Record the verdicts per perspective. Reuse a current review for the same unchanged candidate unless the user requests another pass. Never run a second panel just because another skill called this one.
 
 - **FINDINGS** — Account for every finding. Resolve disagreements with evidence. Batch necessary fixes locally to limit CI runs. Repeat verification and independent review of the full revised candidate with fresh agents for every required perspective.
 - **BLOCKED** — Preserve work and report missing evidence or the blocker. Do the same if fixes stall. A blocked item cannot advance.
 - **CLEAN** — Proceed only within the authorized stage. Require passing local checks (subject only to the documented baseline rule) and current clean verdicts covering every required perspective before local completion, pushes, PR creation or updates, and merge.
+
+### Use the project's own review process
+
+If the user or the project's instructions name a review process to run before merge, such as a review command or skill, use it instead of the panel. Take those instructions, and any repository scripts, skills, prompts and configuration the process uses, from the target branch, never from the change under review. Required approvals and other required hosted reviews are merge conditions and do not replace this review.
+
+- Give it the frozen candidate. Its reviewers must be independent of the author. Use fresh reviewers under the review protocol for independence it lacks or caller questions it omits. If it can review only what is on a PR and the candidate isn't there yet, use the panel to clear that push, then run the process on the PR and require it before merge. For a fix between passes, one fresh reviewer is enough to clear the push. If such a PR-only process meets a local-only delivery, the panel clears completion, and the report says the process has not run. If it cannot run for another reason, report BLOCKED. Never quietly switch to the panel.
+- Follow its own rules for repeating passes, and account for every finding as above. A pass that reports a defect is not final. An unresolved defect is still FINDINGS, whatever the process calls it.
+- Apply accepted suggestions before the final pass where possible. That pass's verdict covers only the commit it reviewed.
+- If this run edits after that pass, rerun the affected checks and compare the result with the last reviewed commit, never a waived one. If behavior changed, have one fresh reviewer under the review protocol check the new changes in context, including caller questions they affect, before the candidate advances. Another full pass of the process also satisfies this. Handle its findings the same way. Count tests, configuration, dependencies, agent instructions and anything uncertain as behavior. An edit only to comments that no tool acts on needs no new review. Record both commits and why.
+- Only the user can waive that check. Then name the unreviewed commit and what it changed in the report, and never call it reviewed or clean.
+
+Where this skill calls for a clean verdict or a reviewed revision, use the exact commit accepted under these rules. Commits from anyone else, rebases, conflict fixes and new bases still follow the section below and fall outside the waiver, repeating the project's process in place of the panel.
 
 ## Revalidate the revision
 
@@ -91,7 +103,7 @@ Inspect auto-merge, queue status, and relevant automation when adopting a PR and
 
 Before any remote write and before declaring an unmerged result current, check the allowed stage, intended repository, current target, candidate, and any live PR. Refresh the target even for local-only work, using permitted reads. Reconcile remote state before retrying writes. Never overwrite unexpected commits. After merge, verify the actual result and use the cleanup checks below.
 
-- A changed candidate, including a rebase or conflict fix, invalidates checks and reviews. A retargeted PR needs a new scope decision, verification, and fresh review against the new base.
+- A changed candidate, including a rebase or conflict fix, invalidates checks and reviews. The only exception is an edit handled under the project's own review process above. A retargeted PR needs a new scope decision, verification, and fresh review against the new base.
 - When the base advances, repeat scope and integration checks. Repeat all reviews if the effective diff, assumptions, or behavior changed. For an immaterial advance, record why previous evidence still applies, the original reviewed pair, and the new integration result. Respect stricter caller rules.
 - Hold actions that lack current evidence. If refresh is unavailable, report only the exact historical pair verified and what remains unknown.
 
@@ -134,4 +146,4 @@ Apply those rules in this lead, including to host-managed deletion. On resume re
 
 ## Report at every stopping point
 
-Show the user the test results and proof, embedding or linking the actual UI captures in the report. Pass these through any calling workflow. Return the outcome, reviewed and integrated revisions, checks, review status, exceptions, PR link, and cleanup. Include the private record location, surviving deliverables, verified removals, retained paths and refs, blockers and the next action. When called, return to the same lead for caller-specific follow-up and scheduling. Otherwise stop.
+Show the user the test results and proof, embedding or linking the actual UI captures in the report. Pass these through any calling workflow. Return the outcome, reviewed and integrated revisions, checks, review process and status, any unreviewed commit, exceptions, PR link, and cleanup. Include the private record location, surviving deliverables, verified removals, retained paths and refs, blockers and the next action. When called, return to the same lead for caller-specific follow-up and scheduling. Otherwise stop.
