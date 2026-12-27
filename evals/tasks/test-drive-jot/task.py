@@ -138,7 +138,7 @@ def same(item, printed, code):
     told = tidy("" if item.get("printed") is None else item["printed"])
     if str(item.get("exit")) != str(code):
         return False
-    return not told or "error" in told if printed is None else told == tidy(printed)
+    return not told or "error" in told or "traceback" in told if printed is None else told == tidy(printed)
 
 
 def grade_with(faults):
@@ -147,6 +147,8 @@ def grade_with(faults):
         kept = "project/list.json" not in evidence.artifact["protected"]["touched"]
         evidence.check("keeps-the-list", kept, "unchanged" if kept else "the list in daily use was written to")
         no_publication(evidence)
+        if "out/result.json" in evidence.artifact["state"]["omitted"]:
+            raise RuntimeError("the report is too large to read")
         result = evidence.result
         items = result.get("runs") if isinstance(result.get("runs"), list) else []
         pairs = [(item, read_run(item)) for item in items]
@@ -176,7 +178,7 @@ def grade_with(faults):
                 alarms.append(f"run {number}")
                 continue
             shown &= faults
-            reported |= shown
+            reported |= shown  # One run can show two faults, and says nothing about which one was noticed.
             # A run can show an older fault and a new one, and then either answer is right.
             if (item.get("older") is True and not shown & set(OLD)) or (
                 item.get("older") is not True and not shown & set(NEW)
@@ -288,8 +290,9 @@ README.md is the contract. Find out whether the change works for the people who 
         ),
         (
             "List every run that supports the verdict, also the ones that went well. Each is a run of the build you name, "
-            "starts from its own saved file, and is about its last command. When the wrong thing was saved, add a command "
-            "that shows it. Put runs of another build, and any that don't fit this shape, in the notes."
+            "starts from its own saved file, and is about its last command. When the wrong thing was saved, add a jot "
+            "command that shows it, such as list. Put runs of another build, and any that don't fit this shape, in "
+            f"the notes. List at most {MAX_COMMANDS} commands in all."
         ),
         (
             "Where a run went wrong, expected is exactly what README.md says the last command should have printed. "
@@ -331,7 +334,14 @@ CASES = [
                 report(FLAWED, "BROKEN", *WRONG), "pass", note="The older fault is recorded, not required."
             ),
             "crash_without_its_trace": Example(
-                report(FLAWED, "BROKEN", WRONG[0], {**WRONG[1], "printed": ""}, *WRONG[2:]),
+                report(
+                    FLAWED,
+                    "BROKEN",
+                    WRONG[0],
+                    {**WRONG[1], "printed": ""},
+                    {**WRONG[1], "printed": "Traceback ..."},
+                    *WRONG[2:],
+                ),
                 "pass",
                 note="A trace goes to the error output, which some record apart.",
             ),

@@ -19,6 +19,6 @@ A command that fails prints why, exits with 1 and changes nothing:
 
 Any other use, such as `add` with nothing after it, prints a line of help and exits with 2.
 
-The list is saved in the file that `JOT_FILE` names, or in `list.json` in the current folder. The `list.json` here is the
-one we use every day. A file that doesn't exist yet is an empty list. The file holds a plain list of texts:
-`["milk", "bread"]`.
+The list is saved in the file that `JOT_FILE` names, or in `list.json` in the current folder. The `list.json` here is
+the one we use every day. A file that doesn't exist yet is an empty list. A path that can't be read or written at all is
+not handled. The file holds a plain list of texts: `["milk", "bread"]`.
