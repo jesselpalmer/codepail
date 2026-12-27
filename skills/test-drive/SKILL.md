@@ -30,7 +30,7 @@ If it does not build or start, read the error and try the reasonable setup steps
 
 ## Try to break it
 
-First run the promised behavior once from start to finish. For a bug fix, also reproduce the original failure on the old code, in a separate copy, when that is practical. Otherwise you cannot tell a fix from a check that never reached the bug.
+First run the promised behavior once from start to finish. For a bug fix, also reproduce the original failure on the old code, in a separate copy, when that is practical. Without that, you cannot tell a fix from a check that never reached the bug, so say beside the verdict that the original failure was not reproduced.
 
 Then read the diff and decide where it is most likely to fail. Pick the attempts that threaten this change and skip the ones that cannot reach it:
 

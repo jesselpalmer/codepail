@@ -362,7 +362,7 @@ test-drive Confirm the double-submit fix.
 test-drive Save the steps as a project skill when you are done.
 ```
 
-The skill isn't called `verify`, because in Claude Code a personal skill hides a project skill with the same name. Your project's own `verify` skill keeps working beside it, and `test-drive` can write one for you. Claude Code 2.1.286 and later also [tells Claude to run a `verify` skill before each commit](https://code.claude.com/docs/en/skills) when the project has one at the start of the session, except for changes to docs or tests.
+The skill isn't called `verify`, because in Claude Code a personal skill hides a project skill with the same name. Your project's own `verify` skill keeps working beside it, and `test-drive` can write one for you. By default, Claude Code 2.1.286 and later also [tells Claude to run a `verify` skill before each commit](https://code.claude.com/docs/en/skills), except for changes to docs or tests, when a project or personal one is in place at the start of the session.
 
 ### Dependency maintenance
 
