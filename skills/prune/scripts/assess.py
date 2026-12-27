@@ -33,6 +33,7 @@ WORKFLOW_VERSION = "3"
 STILL_TO_CHECK = [
     "that the person owns each resource and its work is finished",
     "open pull requests, stacks, queues, agents and automation that use it",
+    "tracking settings visible only in other worktrees or through conditional Git includes",
     "the live state on the host, because remote-tracking refs can be old",
     "what reads each commit in `named_commits`, and readers in branches not searched or outside the repository",
     "short IDs in other commands, options, variables, aliases or generated scripts",
@@ -52,7 +53,7 @@ GIT_COMMAND = (
     r"(archive|cat-file|checkout|cherry-pick|describe|diff|fetch|log|ls-tree|merge-base|"
     r"reset|restore|rev-list|rev-parse|show|switch|worktree)[[:blank:]]+[^;&|#]*"
 )
-SHORT_ID = re.compile(r"""(?:[ \t'"]|\.\.)([0-9a-fA-F]{4,6})(?=$|[ \t'":^~)<>`]|\.\.)""")
+SHORT_ID = re.compile(r"""(?:[ \t'"]|\.\.)\^?([0-9a-fA-F]{4,6})(?=$|[ \t'":^~)<>`]|\.\.)""")
 
 
 class GitError(Exception):
@@ -204,7 +205,12 @@ class Repository:
                 merges.append((child, value))
         for child, source in merges:
             remote = remotes.get(child, "origin")
-            parents = {source} if remote == "." else aliases.get((remote, source), set())
+            if remote == ".":
+                # Local merge entries can be shorthand. Keep each plausible branch on ambiguity.
+                parents = self.matching_refs(source)
+            else:
+                ref = source if source.startswith("refs/") else f"refs/heads/{source}"
+                parents = aliases.get((remote, ref), set())
             self.upstreams.setdefault(child, set()).update(parents)
 
     def matching_refs(self, name):

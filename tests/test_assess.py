@@ -410,6 +410,16 @@ class Assessment(GitCase):
             self.assertEqual(row["verdict"], "unknown")
             self.assertIn("refs/heads/reader tracks it and stays", row["unknown"])
 
+    def test_local_merge_targets_can_use_short_names_in_either_order(self):
+        self.git("branch", "reader")
+        self.git("config", "branch.reader.remote", ".")
+        for first, second in (("main", "topic"), ("topic", "main")):
+            self.git("config", "--replace-all", "branch.reader.merge", first)
+            self.git("config", "--add", "branch.reader.merge", second)
+            row = self.assess("--branch", "refs/heads/topic", "--worktree", self.path)["candidates"][1]
+            self.assertEqual(row["verdict"], "unknown")
+            self.assertIn("refs/heads/reader tracks it and stays", row["unknown"])
+
     def test_a_root_ref_cannot_be_confused_with_a_same_named_branch(self):
         self.git("update-ref", "ORIG_HEAD", self.base)
         self.git("branch", "ORIG_HEAD", self.tip)
@@ -584,6 +594,14 @@ class Assessment(GitCase):
         self.assertEqual((row["commit"], row["path"], row["lines"]), (old, "job", [1, 2, 3, 4, 5]))
         self.assertEqual(row["mentions"], 6)  # Only the first five line numbers are displayed.
         self.assertEqual(found["candidates"][0]["verdict"], "unknown")
+
+    def test_a_negative_revision_in_a_git_command_still_reads_the_commit(self):
+        old = self.leave_old_history()
+        short = old[:6]
+        self.commit("read it", job=f"git rev-list main ^{short}\n", notes=f"exclude ^{short}\n")
+        self.assertEqual(self.git("rev-list", "main", f"^{short}"), self.git("rev-list", f"{old}..main"))
+        (row,) = self.assess("--branch", "refs/heads/topic")["named_commits"]
+        self.assertEqual((row["commit"], row["path"]), (old, "job"))
 
     def test_a_local_tag_cannot_hide_a_short_id_in_another_clone(self):
         old = self.leave_old_history()
