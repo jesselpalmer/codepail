@@ -44,7 +44,7 @@ python3 "$helper" revisions --record "$record" --base "$base_oid" --head "$head_
 
 Use the record path from `start`, full refs and the head checkout. For a divergent candidate add `--integration "$tested_merge_oid"`. Verify its tree and ordered parents (base, head) against test evidence. Check live remotes separately or with `--remote` and `--remote-ref`.
 
-Output is evidence, never permission. Hold conflicts, moved checkouts, `unproven`, `replaced`, `differs`, `unknown` and unexpected absence. Record the goal, allowed actions, deadline and limits alongside. Worktree creation disables hook files and refuses uncertain hook configuration. Run setup separately.
+Output is evidence, never permission. Hold conflicts, moved checkouts, `unproven`, `replaced`, `differs`, `unknown` and unexpected absence. For `used`, including branches without a distinct reflog file, establish ownership separately before removal. Record the goal, allowed actions, deadline and limits alongside. Worktree creation disables hook files and refuses uncertain hook configuration. Run setup separately.
 
 ## Check delivery conditions early
 

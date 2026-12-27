@@ -245,10 +245,11 @@ def live(kind, locator, cwd):
     """The identity of a resource now, None when it is absent, or a reason it can't be told."""
     if kind == "branch":
         # The pattern also matches refs below it, such as refs/heads/topic/more.
-        for line in git("for-each-ref", "--format=%(refname) %(objectname) %(symref)", locator, cwd=cwd).splitlines():
-            name, oid, *symbolic = line.split()
-            if name == locator:
-                return {"oid": oid, "symbolic": "".join(symbolic), "born": first_entry(name, cwd)}
+        rows = git("for-each-ref", "--format=%(refname)%00%(objectname)%00%(symref)", locator, cwd=cwd)
+        for line in rows.split("\n"):
+            if line.partition("\0")[0] == locator:
+                _, oid, symbolic = line.split("\0")
+                return {"oid": oid, "symbolic": symbolic, "born": first_entry(locator, cwd)}
         return None
     if kind == "service":
         return "a service can only be checked with its own tools"
@@ -296,12 +297,6 @@ def worktree_token(path):
         return None
 
 
-def creation_log(ref, cwd):
-    """Identify the original creation even on reftable, where there is no reflog file."""
-    log = git("reflog", "show", "--date=raw", "--format=%H %gD %gs", ref, cwd=cwd, check=False)
-    return hashlib.sha256(log.splitlines()[-1].encode()).hexdigest()[:16] if log else None
-
-
 def original_pair(item, now, record, cwd):
     """A checkout can vouch only for the branch it was allocated with, and only with its creation log."""
     pair = item.get("allocation")
@@ -315,16 +310,26 @@ def original_pair(item, now, record, cwd):
         isinstance(current, dict)
         and current.get("token") == f"{record.about['run']} {pair['worktree']}"
         and current.get("branch") == pair["ref"]
-        and pair["creation"] == (now["born"] or creation_log(pair["ref"], cwd))
+        and pair["creation"] == now["born"]
     )
 
 
 def moved_worktree(item, record, cwd):
-    """Look for the original checkout's private Git directory under a new registration."""
+    """Look for the checkout token or recorded directory identity under another registration."""
     token = item.get("identity", {}).get("token") or f"{record.about['run']} {item['id']}"
     for entry in worktrees(cwd):
         path = entry["worktree"]
-        if path != item["locator"] and worktree_token(path) == token:
+        if path == item["locator"]:
+            continue
+        if worktree_token(path) == token:
+            return path
+        # Manual plan/confirm checkouts have no token. A move on the same volume preserves identity.
+        old = item.get("identity", {})
+        try:
+            info = os.lstat(path)
+        except FileNotFoundError:
+            continue
+        if (info.st_dev, info.st_ino) == (old.get("device"), old.get("inode")):
             return path
     return None
 
@@ -345,14 +350,16 @@ def same(kind, was, now):
     return "unchanged" if was.get("head") == now.get("head") and was.get("branch") == now.get("branch") else "advanced"
 
 
-def compare(item, now, record, cwd):
+def compare(item, now, cwd):
     """Like same(), and tells a branch that moved from another one with its name."""
     was = item.get("identity")
     change = same(item["kind"], was, now)
     if item["kind"] != "branch" or change not in ("unchanged", "advanced"):
         return change
     kept_log = was.get("born") == now["born"]
-    proven = kept_log and (now["born"] or original_pair(item, now, record, cwd))
+    # A reftable entry can be recreated verbatim in the same second. A token identifies the checkout
+    # but cannot distinguish two lifetimes of its branch. Request separate proof without a file identity.
+    proven = kept_log and now["born"]
     if change == "unchanged" and kept_log:
         return change if proven else "used"
     grew = git("merge-base", "--is-ancestor", was["oid"], now["oid"], cwd=cwd, check=False) is not None
@@ -384,7 +391,7 @@ def assess(item, record, cwd):
     if kind == "worktree" and now is None and state not in FINISHED:
         moved = moved_worktree(item, record, cwd)
         if moved:
-            return "moved", f"absent at the recorded path. Its creation token is still registered at {moved}"
+            return "moved", f"absent at the recorded path. The checkout is still registered at {moved}"
     if state == "pending creation":
         if now is None:
             return "absent", "confirm that its creation can't still finish before trying again"
@@ -397,7 +404,7 @@ def assess(item, record, cwd):
         if state == "pending removal":
             return "absent", "absent at the recorded location. Verify the operation and its effects before settling"
         return "absent", "as recorded" if state in FINISHED else "nobody recorded its removal"
-    change = compare(item, now, record, cwd)
+    change = compare(item, now, cwd)
     if state in FINISHED:
         return "present", "it was recorded as gone, so this may be someone else's. Keep it"
     if state == "pending removal":
@@ -449,7 +456,7 @@ def check_absent(kind, locator, tracked, cwd):
             ):
                 raise Refused(f"{branch} is already registered in a worktree")
     for item in tracked:
-        if item["locator"] == locator and item["state"] not in FINISHED:
+        if item["locator"] == locator and (item["state"] not in FINISHED or item.get("conflict")):
             raise Refused(f"{item['id']} already tracks {locator} as {item['state']}")
 
 
@@ -500,13 +507,15 @@ def plan(args):
     return {"id": name, "locator": locator, "state": record.resource(name)["state"]}, 0
 
 
-def confirm(args):
+def confirm(args, *, expected=None):
     record = Record(args.record)
     check_repository(record, args.repo)
     item = record.resource(args.id)
     if item.get("conflict"):
         raise Refused(item["conflict"])
-    if item["state"] not in ("pending creation", "created"):
+    # A late receipt for a different instance still counts, even after removal began or was recorded.
+    late_service = item["kind"] == "service" and item.get("identity") and args.evidence
+    if item["state"] not in ("pending creation", "created") and not late_service:
         raise Refused(f"{args.id} is {item['state']}, so there is no creation to confirm")
     if item["kind"] == "service":
         if not args.identity:
@@ -518,13 +527,11 @@ def confirm(args):
         identity = live(item["kind"], item["locator"], args.repo)
         if not isinstance(identity, dict):
             raise Refused(identity or f"{item['locator']} does not exist")
-    if item["state"] == "created" and item["identity"] == identity:
-        return {"id": args.id, "state": "created", "identity": identity, "repeated": True}, 0
-    if (
-        item["kind"] != "service"
-        and item["state"] == "created"
-        and compare(item, identity, record, args.repo) == "replaced"
-    ):
+    if expected is not None and identity != expected:
+        raise Refused("the new resource changed before confirmation. Reconcile the pending allocation")
+    if item.get("identity") == identity:
+        return {"id": args.id, "state": item["state"], "identity": identity, "repeated": True}, 0
+    if item["kind"] != "service" and item["state"] == "created" and compare(item, identity, args.repo) == "replaced":
         raise Refused(f"{args.id} was confirmed with another identity. Keep both and find out which is ours")
     proven = item["kind"] == "worktree" and identity.get("token") == f"{record.about['run']} {args.id}"
     if not proven and not args.evidence:
@@ -700,18 +707,23 @@ def worktree(args):
     checkout = live("worktree", path, args.repo)
     if not isinstance(checkout, dict) or checkout.get("branch") != ref or checkout.get("head") != base:
         raise Refused("the new checkout changed before it could be recorded. Reconcile both pending resources")
+    branch = live("branch", ref, args.repo)
+    if not branch or branch["symbolic"] or branch["oid"] != base:
+        raise Refused("the new branch changed before it could be recorded. Reconcile both pending resources")
     allocation = {
         "ref": ref,
         "base": base,
         "worktree": made[1],
         "path": path,
-        "creation": first_entry(ref, args.repo) or creation_log(ref, args.repo),
+        "creation": branch["born"],
     }
     record.add(made[0], "allocated", allocation=allocation)
-    write_new(Path(folder), TOKEN_FILE, f"{record.about['run']} {made[1]}\n".encode())
-    for name in made:
+    checkout["token"] = f"{record.about['run']} {made[1]}"
+    write_new(Path(folder), TOKEN_FILE, (checkout["token"] + "\n").encode())
+    for name, expected in zip(made, (branch, checkout)):
         note = f"created by this helper from {base}"
-        confirm(argparse.Namespace(record=args.record, repo=args.repo, id=name, identity=None, evidence=note))
+        receipt = argparse.Namespace(record=args.record, repo=args.repo, id=name, identity=None, evidence=note)
+        confirm(receipt, expected=expected)
     result = {"branch": ref, "path": path, "base": base, "ids": {"branch": made[0], "worktree": made[1]}}
     return {**result, "note": "Git hook files were disabled and no configured checkout hooks were found."}, 0
 
@@ -781,6 +793,10 @@ def revisions(args):
     if git("rev-parse", "--is-shallow-repository", cwd=args.repo) == "true":
         unknown.append("the history is shallow, so ancestry can't be proven")
     facts["repository"] = repository(args.repo)
+    if os.path.lexists(Path(facts["repository"]["common_dir"], "info", "grafts")):
+        unknown.append("local grafts can change ancestry and integration parents")
+    if args.remote_ref and not args.remote:
+        unknown.append("--remote-ref needs --remote to check the requested branches")
     if args.record and Record(args.record).about["repository"] != facts["repository"]:
         differ.append("this is not the repository the record belongs to")
     if facts.get("base") and facts.get("head"):

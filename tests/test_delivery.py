@@ -423,11 +423,17 @@ class Records(Delivery):
         self.call(*given, "--evidence", "nobody else worked here")
 
     def test_reftable_storage_never_passes_another_branch_off_as_ours(self):
-        # Without a reflog file, only this run's worktree shows that a branch is still its own.
+        # The checkout survives a delete and recreation with the same name, base and reflog message.
         self.use_reftables()
         self.start()
         ids = self.worktree()["ids"]
-        self.assertEqual(self.live(ids["branch"]), "unchanged")
+        self.assertEqual(self.live(ids["branch"]), "used")
+        self.git("switch", "-q", "--detach", cwd=self.root / "topic")
+        self.git("branch", "-D", "topic")
+        self.git("branch", "topic", self.base)
+        self.git("switch", "-q", "topic", cwd=self.root / "topic")
+        self.assertEqual(self.live(ids["branch"]), "used")
+        self.refused("Say how you know", "removing", self.record, ids["branch"], "--operation", "delete")
         self.git("worktree", "remove", str(self.root / "topic"))
         self.git("branch", "-D", "topic")
         self.git("branch", "topic")
@@ -526,6 +532,58 @@ class Records(Delivery):
         self.status = 0
         self.assertEqual(self.live(name), "present")
 
+    def test_a_manual_checkout_can_move_without_a_token(self):
+        self.start()
+        path = self.root / "manual"
+        name = self.plan("worktree", path)["id"]
+        self.git("worktree", "add", "-q", "-b", "manual", str(path))
+        self.call("confirm", self.record, name, "--evidence", "created manually")
+        self.call("removing", self.record, name, "--operation", "git worktree remove")
+        self.git("worktree", "move", str(path), str(self.root / "moved"))
+        self.status = 3
+        self.assertEqual(self.live(name), "moved")
+        self.refused("still registered", "settle", self.record, name, "removed", "--evidence", "old path absent")
+
+    def test_automatic_confirmation_cannot_adopt_a_replacement(self):
+        self.start()
+        confirm = delivery.confirm
+
+        def replace(args, **kwargs):
+            self.git("switch", "-q", "--detach", cwd=self.root / "topic")
+            self.git("branch", "-D", "topic")
+            self.git("switch", "-q", "-c", "topic", "main", cwd=self.root / "topic")
+            return confirm(args, **kwargs)
+
+        self.commit("new tip")
+        with patch.object(delivery, "confirm", replace), patch("builtins.print"):
+            status = delivery.main(["--repo", str(self.repo), *map(str, self.arguments("topic", "topic"))])
+        self.assertEqual(status, 1)
+        items = self.call("show", self.record)["resources"]
+        self.assertEqual({r["state"] for r in items}, {"pending creation"})
+
+    def test_automatic_confirmation_requires_the_checkout_token(self):
+        self.start()
+        confirm = delivery.confirm
+
+        def lose_token(args, **kwargs):
+            if kwargs["expected"].get("token"):
+                folder = self.git("rev-parse", "--absolute-git-dir", cwd=self.root / "topic")
+                Path(folder, delivery.TOKEN_FILE).unlink()
+            return confirm(args, **kwargs)
+
+        with patch.object(delivery, "confirm", lose_token), patch("builtins.print"):
+            status = delivery.main(["--repo", str(self.repo), *map(str, self.arguments("topic", "topic"))])
+        self.assertEqual(status, 1)
+        items = self.call("show", self.record)["resources"]
+        checkout = next(r for r in items if r["kind"] == "worktree")
+        self.assertEqual(checkout["state"], "pending creation")
+
+    def test_allocation_handles_unicode_separators_in_branch_names(self):
+        self.start()
+        name = "fix\u3000x\u2028y"
+        made = self.worktree(name)
+        self.assertEqual(self.live(made["ids"]["branch"]), "unchanged")
+
     def test_a_moved_checkout_keeps_its_removal_pending(self):
         self.start()
         made = self.worktree()
@@ -574,6 +632,20 @@ class Records(Delivery):
         self.assertIn("different identities", row["conflict"])
         self.refused("different identities", "removing", self.record, name, "--operation", "stop")
         self.refused("different identities", "settle", self.record, name, "removed", "--evidence", "x")
+
+    def test_late_service_receipts_hold_removal_and_reuse(self):
+        self.start()
+        for stage in ("pending", "removed"):
+            name = self.plan("service", stage)["id"]
+            confirm = ("confirm", self.record, name, "--evidence", "receipt", "--identity")
+            self.call(*confirm, "db-A")
+            self.call("removing", self.record, name, "--operation", "stop")
+            settle = ("settle", self.record, name, "removed", "--evidence", "instance gone")
+            if stage == "removed":
+                self.call(*settle)
+            self.refused("different identities", *confirm, "db-B")
+            self.refused("different identities", *settle)
+            self.assertIn("refused", self.plan("service", stage, status=1))
 
     def test_simultaneous_service_receipts_preserve_the_conflict(self):
         self.start()
@@ -681,6 +753,14 @@ class Revisions(Delivery):
 
     def check(self, *extra, status=0, base=None, head=None):
         return self.call("revisions", "--base", base or self.base, "--head", head or self.head, *extra, status=status)
+
+    def test_unchecked_remote_ref_and_legacy_grafts_cannot_match(self):
+        self.assertEqual(self.check("--remote-ref", "topic", status=3)["verdict"], "unknown")
+        graft = self.repo / ".git/info/grafts"
+        graft.parent.mkdir(exist_ok=True)
+        graft.write_text(f"{self.head} {self.base}\n")
+        result = self.check(status=3)
+        self.assertTrue(any("graft" in reason for reason in result["unknown"]))
 
     def test_matching_revisions(self):
         self.git("worktree", "add", "-q", str(self.root / "wt"), "topic")
