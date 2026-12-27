@@ -59,7 +59,7 @@ describe('the repository check catches', () => {
     [
       'a README "Also installs" cell that disagrees with install.py',
       (f) => f.edit('README.md', (t) => replaceOnce(t, "`deliver Fix issue #42 and leave the PR open.` | `panel`, `prune`, `test-drive` |", "`deliver Fix issue #42 and leave the PR open.` | `panel` |")),
-      /README\.md says deliver also installs panel, but install\.py installs panel, prune/,
+      /README\.md says deliver also installs panel, but install\.py installs panel, prune, test-drive/,
     ],
     [
       'a skill whose name differs from its folder',
