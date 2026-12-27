@@ -321,6 +321,8 @@ Run `retro` in the chat where the work happened. From a chat where the skill has
 
 `wrap` summarizes one session. `prune` inventories the selected repository, including leftovers from earlier sessions. Both default to reporting. For cleanup limited to the current session, try `wrap Remove this session’s eligible merged worktrees and leave a handoff here`. Run `prune local`, `prune remote`, or `prune worktrees` to request removal of eligible resources in that category. **`prune all` requests deletion across all three categories.** Uncertain items stay in place with a reason. The shared cleanup rules also apply to `deliver`, which automatically reclaims verified private resources it created after confirmed merge and final use. This includes isolated installs, fixtures, caches and test output. Keep evidence and deliverables outside disposable paths. See [local deletion prerequisites](skills/prune/SKILL.md#guarded-local-deletion).
 
+Prune checks the intended branch even when a tag shares its name. It reports retained branches that track a candidate and looks for scripts that still read commits the removal would drop. The [assessment helper](skills/prune/SKILL.md#collect-the-local-facts) can spot short IDs in common Git commands. Check indirect uses, such as IDs supplied through variables, before removing the last ref.
+
 ### Independent reviews
 
 Try `panel Review this PR`, `panel Review my uncommitted changes`, or `panel Review this plan`. A direct panel defaults to three perspectives. It reports evidence, disagreements, and a verdict of **CLEAN**, **FINDINGS**, or **BLOCKED**. It posts nothing to GitHub. Ask “Is this safe to merge?” to include how the change works with the target branch.

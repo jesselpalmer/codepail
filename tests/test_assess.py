@@ -395,6 +395,16 @@ class Assessment(GitCase):
         for how in (("--scope", "remote"), ("--branch", "refs/remotes/origin/topic")):
             self.assertEqual(self.verdicts(*how, *gone)["refs/remotes/origin/topic"], "needs-proof")
 
+    def test_a_local_branch_that_another_local_one_tracks(self):
+        self.git("branch", "--track", "child", "topic")
+        topic = "refs/heads/topic"
+        args = ("--branch", topic, "--worktree", self.path)
+        row = self.assess(*args)["candidates"][1]
+        self.assertEqual(row["verdict"], "unknown")
+        self.assertIn("refs/heads/child tracks it and stays", row["unknown"])
+        for how in ("--also-removing", "--branch"):
+            self.assertEqual(self.verdicts(*args, how, "refs/heads/child")[topic], "clear")
+
     def test_a_remote_branch_that_a_local_one_tracks(self):
         self.add_remote()
         self.git("branch", "-q", "--set-upstream-to=origin/topic", "topic")
@@ -495,6 +505,29 @@ class Assessment(GitCase):
                 self.assertEqual(branch["verdict"], "unknown")
                 self.assertIn(f"sub/job.yaml names {old[:12]}", " ".join(branch["unknown"]))
 
+    def test_short_commit_ids_in_git_commands(self):
+        self.git("worktree", "remove", str(self.path))
+        # Generate a fresh commit if even an unrelated blob has the same four-digit prefix.
+        for attempt in range(5):
+            old = self.git("commit-tree", "-p", "main", "-m", f"old {attempt}", "main^{tree}")
+            self.git("branch", "-f", "topic", old)
+            script = f"git show {old[:4]}:kept\ngit cat-file -p '{old[:5]}:kept'\ngit show {old[:6].upper()}:kept\n"
+            notes = f"An example: {old[:4]}, {old[:5]}, {old[:6]}.\ngit show HEAD # {old[:5]}\ngit log -- {old[:6]}"
+            self.commit("read it", **{"build.sh": script, "notes": notes})
+            if self.git("rev-parse", "--short=4", old) == old[:4]:
+                break
+        self.assertEqual(self.git("show", "main:build.sh"), script.strip())
+        self.assertEqual(self.git("show", f"{old[:4]}:kept"), "x")
+        before = self.snapshot()
+        found = self.assess("--branch", "refs/heads/topic")
+        (row,) = found["named_commits"]
+        self.assertEqual((row["commit"], row["path"], row["lines"]), (old, "build.sh", [1, 2, 3]))
+        self.assertEqual(found["candidates"][0]["verdict"], "unknown")
+        self.assertEqual(self.snapshot(), before)
+        self.git("tag", old[:4], "main")
+        (row,) = self.assess("--branch", "refs/heads/topic")["named_commits"]
+        self.assertEqual(row["lines"], [2, 3], "the four-digit name now denotes a tag")
+
     def test_what_still_holds_a_named_commit(self):
         old = self.leave_old_history()
         self.commit("read it", job=old)
@@ -525,6 +558,49 @@ class Assessment(GitCase):
         self.git("update-ref", "refs/remotes/old/topic", self.tip)
         found = self.assess("--branch", "refs/heads/topic", "--also-removing", "refs/remotes/old/topic")
         self.assertIn("its repository is unknown", " ".join(found["candidates"][0]["unknown"]))
+
+    def test_a_tag_cannot_stand_in_for_a_target_branch(self):
+        head = self.commit("unmerged", cwd=self.path, later="work")
+        self.git("tag", "main", head)
+        self.git("tag", "refs/heads/main", head)
+        self.git("config", "core.warnAmbiguousRefs", "false")
+        args = ("--branch", "refs/heads/topic", "--worktree", self.path)
+        before = self.snapshot()
+        self.assertIn("ambiguous", self.assess(*args, target="main", status=3)["error"])
+        self.assertIn("error", self.assess(*args, target="refs/tags/main", status=3))
+        for target in ("refs/heads/main", self.tip, self.git("rev-parse", "--short", self.tip)):
+            result = self.assess(*args, target=target)
+            self.assertEqual(result["target"]["oid"], self.tip)
+            self.assertEqual(result["candidates"][1]["verdict"], "needs-proof")
+        self.assertEqual(self.snapshot(), before)
+
+    def test_a_local_branch_can_have_the_same_name_as_a_remote_tracking_branch(self):
+        self.git("update-ref", "refs/remotes/origin/main", self.tip)
+        args = ("--branch", "refs/heads/topic")
+        self.assertEqual(self.assess(*args, target="origin/main")["target"]["ref"], "refs/remotes/origin/main")
+        self.git("branch", "origin/main", self.base)
+        self.assertIn("ambiguous", self.assess(*args, target="origin/main", status=3)["error"])
+        for ref, oid in (("refs/heads/origin/main", self.base), ("refs/remotes/origin/main", self.tip)):
+            self.assertEqual(self.assess(*args, target=ref)["target"], {"ref": ref, "oid": oid})
+
+    def test_tags_and_symbolic_refs_cannot_replace_a_missing_branch(self):
+        self.git("tag", "gone", self.tip)
+        self.git("symbolic-ref", "refs/heads/alias", "refs/tags/gone")
+        self.git("branch", "f" * 40)
+        for target in ("gone", "alias", "refs/heads/gone", "f" * 40):
+            self.assertIn("error", self.assess(target=target, status=3))
+
+    def test_search_uses_the_requested_branch_even_when_a_tag_hides_a_reader(self):
+        old = self.leave_old_history()
+        self.git("tag", "release", "main")
+        self.git("switch", "-qc", "release")
+        release = self.commit("read it", job=old)
+        args = ("--branch", "refs/heads/topic", "--search")
+        self.assertIn("ambiguous", self.assess(*args, "release", status=3)["error"])
+        self.assertIn("error", self.assess(*args, "refs/tags/release", status=3))
+        for search in ("refs/heads/release", release):
+            (row,) = self.assess(*args, search)["named_commits"]
+            self.assertEqual((row["revision"], row["path"]), (search, "job"))
 
     def test_an_unusable_target(self):
         self.assertIn("not a commit", self.assess("--branch", "refs/heads/topic", target="gone", status=3)["error"])

@@ -55,7 +55,9 @@ python3 "$prune_dir/scripts/assess.py" --target "$target_ref"
 python3 "$prune_dir/scripts/assess.py" --target "$target_ref" --worktree "$path" --branch "$full_ref" --also-removing "$other_ref"
 ```
 
-The first form takes stock for an inventory. It lists every local branch, linked worktree and remote branch copied here, or one kind with `--scope local`, `remote` or `worktrees`. `not_listed` names copies it skipped because they may not be branches. It judges them as if all were going, so for a removal name the chosen set again.
+Give `--target` and each `--search` a direct branch ref such as `refs/heads/main` or `refs/remotes/origin/main`. The helper also accepts unambiguous short names and commit IDs. Resolve any ambiguity against the intended branch before retrying. A same-named tag cannot establish integration or stand in for a maintained branch.
+
+The first form takes stock for an inventory. It lists every local branch, linked worktree and remote branch copied here, or one kind with `--scope local`, `remote` or `worktrees`. `not_listed` names copies it skipped because they may not be branches. It judges them as if all were going, so for a removal name the chosen set again. A retained branch can still need its local or remote upstream.
 
 The second form names that whole set in one call, so no candidate counts as another's backup. Give every other ref that is going away with `--also-removing`. Name a remote branch by its copy here, such as `refs/remotes/origin/topic`. The helper contacts no remote, so its copies can miss live branches, and a deleted one can wrongly count as still holding a commit. List the live branches yourself. Check that each candidate's `oid` matches, and pass each copy whose live branch is gone or has moved with `--also-removing`.
 
@@ -67,7 +69,9 @@ Then act on each verdict:
 - `clear`: no local fact forbids removal. Follow any order given under `unknown`, such as a worktree that has to go first.
 - `absent`: there is no such ref here. This says nothing about the live remote.
 
-`named_commits` lists each file in the target that names a commit the removal would drop, for rule 2. Search other maintained branches too, with a `--search` for each. Find out how each file is read before you apply that rule. A mention in prose needs no hold. An empty list covers only the text of files in the revisions searched, not link targets, submodule entries or UTF-16. For a remote the helper counts no tags, because it can't see which ones are there.
+`named_commits` lists possible readers of commits the removal would drop. Search the target and add `--search` for each other maintained branch. Apply rule 2 to each match. A mention in prose needs no hold. For a remote the helper counts no tags, because it can't see which ones are there.
+
+The helper looks for IDs of seven or more hex digits in text and unique four- to six-digit IDs in common Git commands such as `git show ab1234:file`. Before removing the last ref, check other uses separately, including short IDs in variables, aliases, multiline commands or generated scripts, link targets, submodule entries and UTF-16. Keep the ref if a possible reader remains unresolved.
 
 No verdict gives permission. Everything under `still_to_check` remains yours to verify. If the helper can't run, check the same facts with Git.
 
