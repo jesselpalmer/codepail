@@ -68,7 +68,7 @@ You don't need Python to install Codepail. Most agents can install it from this 
 | Agent | Install with | Checked |
 | --- | --- | --- |
 | Claude Code | [Its plugin commands](#install-as-a-claude-code-plugin) | Installed; a skill ran from the plugin loaded locally |
-| Claude chats, Cowork and cloud sessions | [The plugin on your claude.ai account](#claude-apps-and-cloud-sessions) | All 17 skills listed in a cloud session; running one there not yet checked |
+| Claude chats, Cowork and cloud sessions | [The plugin on your claude.ai account](#claude-apps-and-cloud-sessions) | All 17 skills at the time listed in a cloud session on 2026-12-24; running one there not yet checked |
 | Codex, GitHub Copilot CLI | [Their plugin commands](#install-as-a-codex-or-copilot-plugin) | Installed; running a skill not yet checked |
 | Gemini CLI | [`gemini skills install`](#install-with-gemini-cli) | Installed; running a skill not yet checked |
 | Antigravity, Grok Build, OpenCode and other agents | [The skills CLI](#install-with-the-skills-cli) or `npx codepail`, which need Node.js | Installed; not yet checked in these agents |
@@ -362,7 +362,7 @@ test-drive Confirm the double-submit fix.
 test-drive Save the steps as a project skill when you are done.
 ```
 
-The skill isn't called `verify`, because in Claude Code a personal skill hides a project skill with the same name. Your project's own `verify` skill keeps working beside it, and `test-drive` can write one for you. Claude Code 2.1.286 and later also [runs a project's `verify` skill before each commit](https://code.claude.com/docs/en/skills), except for changes to docs or tests.
+The skill isn't called `verify`, because in Claude Code a personal skill hides a project skill with the same name. Your project's own `verify` skill keeps working beside it, and `test-drive` can write one for you. Claude Code 2.1.286 and later also [tells Claude to run a `verify` skill before each commit](https://code.claude.com/docs/en/skills) when the project has one at the start of the session, except for changes to docs or tests.
 
 ### Dependency maintenance
 

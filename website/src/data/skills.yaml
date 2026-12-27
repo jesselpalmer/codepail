@@ -1288,7 +1288,7 @@ skills:
     - skill: triage
       basis: prerequisite
   test-drive:
-    reviewed: '44e2b8c9dcb0'
+    reviewed: '021d72ba22ae'
     job: check
     line: 'Run the real product and try to break the change.'
     reach: asks
@@ -1311,6 +1311,16 @@ skills:
       evidence:
         quote: Write it only when the user agrees or already asked.
         source: skills/test-drive/SKILL.md
+    - what: Your own local databases, app data or installed copies
+      when: Only when you agree to it. Otherwise it uses a separate database, profile, simulator or install location.
+      evidence:
+        quote: Use a separate database, profile, simulator or install location unless the user agrees to change theirs.
+        source: skills/test-drive/SKILL.md
+    - what: Production, a shared environment, or a service that spends money or contacts people
+      when: Only when you name that target and accept the effect.
+      evidence:
+        quote: Never start against, or send any action to, production, shared environments, or anything that spends money or contacts people, unless the user names that target and accepts the effect.
+        source: skills/test-drive/SKILL.md
     never:
     - quote: Never replace the run with tests or code reading and call the change verified.
       source: skills/test-drive/SKILL.md
@@ -1329,20 +1339,20 @@ skills:
         source: skills/test-drive/SKILL.md
     - say: Save the steps as a project skill when you are done.
       sayIn: README.md
-      effect: Writes the working steps as a short project skill named verify, so the next run starts there.
+      effect: Writes the steps it had to work out as a short project skill named verify, so the next run starts there. If the project already has a recipe, it changes that one only when it steered the run wrong.
       evidence:
         quote: Name a new one `verify` and put it in the skill folder the project already uses, next to the package it covers.
         source: skills/test-drive/SKILL.md
     needs:
     - A project your agent can build and start, or instructions for doing so. If it does not start, the verdict is UNVERIFIED.
     - Something to drive it with, such as a shell, a browser or a simulator, depending on the product.
-    - A local or disposable instance with sample data.
+    - A disposable instance with sample data, kept apart from your own local databases, app data and installed copies.
     needsEvidence:
     - quote: If it still fails, report the command and the error, and give the verdict UNVERIFIED.
       source: skills/test-drive/SKILL.md
     - quote: Choose the route closest to what users touch
       source: skills/test-drive/SKILL.md
-    - quote: Use local or disposable instances with sample data.
+    - quote: Use disposable instances with sample data.
       source: skills/test-drive/SKILL.md
     examples:
     - prompt: test-drive Run the checkout change and try to break it.
