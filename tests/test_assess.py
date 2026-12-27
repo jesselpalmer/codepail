@@ -375,6 +375,9 @@ class Assessment(GitCase):
         row = self.assess("--branch", "refs/remotes/origin/pr/5")["candidates"][0]
         self.assertEqual(row["verdict"], "keep")
         self.assertIn("isn't a copy of one branch", " ".join(row["reasons"]))
+        for name in ("origin/pr/5", "refs/remotes/origin/pr/5"):
+            self.assertIn("error", self.assess(target=name, status=3))
+            self.assertIn("error", self.assess("--search", name, status=3))
 
     def test_copies_of_uncertain_origin_are_listed_and_kept(self):
         self.git("update-ref", "refs/remotes/team/fork/topic", self.tip)
@@ -403,7 +406,18 @@ class Assessment(GitCase):
         self.assertEqual(row["verdict"], "unknown")
         self.assertIn("refs/heads/child tracks it and stays", row["unknown"])
         for how in ("--also-removing", "--branch"):
-            self.assertEqual(self.verdicts(*args, how, "refs/heads/child")[topic], "clear")
+            row = self.assess(*args, how, "refs/heads/child")["candidates"][1]
+            self.assertEqual(row["verdict"], "clear")
+            self.assertIn("only after refs/heads/child", " ".join(row["unknown"]))
+
+    def test_a_tracking_branch_that_cannot_go_keeps_its_upstream(self):
+        self.git("branch", "--track", "parent", "main")
+        self.git("branch", "--set-upstream-to=parent", "topic")
+        args = ("--branch", "refs/heads/parent", "--branch", "refs/heads/topic")
+        parent, topic = self.assess(*args)["candidates"]
+        self.assertEqual((parent["verdict"], topic["verdict"]), ("unknown", "keep"))
+        self.assertIn("refs/heads/topic tracks it", " ".join(parent["unknown"]))
+        self.assertEqual(self.verdicts("--scope", "local")["refs/heads/parent"], "unknown")
 
     def test_a_remote_branch_that_a_local_one_tracks(self):
         self.add_remote()
@@ -528,6 +542,34 @@ class Assessment(GitCase):
         (row,) = self.assess("--branch", "refs/heads/topic")["named_commits"]
         self.assertEqual(row["lines"], [2, 3], "the four-digit name now denotes a tag")
 
+    def test_short_ids_in_ranges_and_after_global_options(self):
+        old = self.leave_old_history()
+        short = old[:6]
+        script = (
+            f"git diff main..{short}\ngit log main...{short}\ngit --no-pager show {short}:kept\n"
+            f"git -C . show {short}:kept\ngit -C . --no-pager diff {short}..main\n"
+        )
+        self.commit("read it", job=script, notes=f"main..{short} or main...{short}\ngit log -- {short}\n")
+        self.assertIn(old, self.git("log", f"main...{short}"))
+        self.assertEqual(self.git("-C", ".", "--no-pager", "show", f"{short}:kept"), "x")
+        found = self.assess("--branch", "refs/heads/topic")
+        (row,) = found["named_commits"]
+        self.assertEqual((row["commit"], row["path"], row["lines"]), (old, "job", [1, 2, 3, 4, 5]))
+        self.assertEqual(found["candidates"][0]["verdict"], "unknown")
+
+    def test_a_local_tag_cannot_hide_a_short_id_in_another_clone(self):
+        old = self.leave_old_history()
+        self.commit("read it", job=f"git show {old[:6]}:kept\n")
+        self.git("push", "-q", "origin", "main")
+        self.git("tag", old[:6], "main")
+        clone = self.root / "reader"
+        self.git("clone", "-q", str(self.host), str(clone))
+        self.assertEqual(self.git("rev-parse", old[:6], cwd=clone), old)
+        found = self.assess("--branch", "refs/heads/topic", "--branch", "refs/remotes/origin/topic")
+        (row,) = found["named_commits"]
+        self.assertEqual((row["commit"], row["dropped_from"], row["path"]), (old, "origin", "job"))
+        self.assertEqual(found["candidates"][1]["verdict"], "unknown")
+
     def test_what_still_holds_a_named_commit(self):
         old = self.leave_old_history()
         self.commit("read it", job=old)
@@ -604,6 +646,14 @@ class Assessment(GitCase):
 
     def test_an_unusable_target(self):
         self.assertIn("not a commit", self.assess("--branch", "refs/heads/topic", target="gone", status=3)["error"])
+
+    def test_an_overlong_id_cannot_be_truncated_to_a_valid_object(self):
+        for length in (41, 64):
+            if length > len(self.tip):
+                name = self.tip.ljust(length, "0")
+                self.assertIn("error", self.assess(target=name, status=3))
+                self.assertIn("error", self.assess("--search", name, status=3))
+        self.assertEqual(self.assess(target=self.tip.upper())["target"]["oid"], self.tip)
 
 
 if __name__ == "__main__":

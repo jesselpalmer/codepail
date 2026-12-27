@@ -55,7 +55,7 @@ python3 "$prune_dir/scripts/assess.py" --target "$target_ref"
 python3 "$prune_dir/scripts/assess.py" --target "$target_ref" --worktree "$path" --branch "$full_ref" --also-removing "$other_ref"
 ```
 
-Give `--target` and each `--search` a direct branch ref such as `refs/heads/main` or `refs/remotes/origin/main`. The helper also accepts unambiguous short names and commit IDs. Resolve any ambiguity against the intended branch before retrying. A same-named tag cannot establish integration or stand in for a maintained branch.
+Give `--target` and each `--search` a direct branch ref such as `refs/heads/main` or `refs/remotes/origin/main`. The helper also accepts unambiguous short names and commit IDs. Resolve any ambiguity against the intended branch before retrying. A same-named tag or a copied pull request ref cannot establish integration or stand in for a maintained branch.
 
 The first form takes stock for an inventory. It lists every local branch, linked worktree and remote branch copied here, or one kind with `--scope local`, `remote` or `worktrees`. `not_listed` names copies it skipped because they may not be branches. It judges them as if all were going, so for a removal name the chosen set again. A retained branch can still need its local or remote upstream.
 
@@ -66,12 +66,12 @@ Then act on each verdict:
 - `keep`: keep it.
 - `unknown`: keep it until you settle each gap by hand. Then answer its `proof_needed` too, as below.
 - `needs-proof`: Git alone can't show that the work landed. Keep it unless rule 3's merged record, or for a detached checkout the delivery exception below, answers every entry in `proof_needed`.
-- `clear`: no local fact forbids removal. Follow any order given under `unknown`, such as a worktree that has to go first.
+- `clear`: no local fact forbids removal. Follow any order given under `unknown`. Remove a dependent worktree or tracking branch first, then recheck its branch or upstream. If the dependent stays, keep what it needs.
 - `absent`: there is no such ref here. This says nothing about the live remote.
 
 `named_commits` lists possible readers of commits the removal would drop. Search the target and add `--search` for each other maintained branch. Apply rule 2 to each match. A mention in prose needs no hold. For a remote the helper counts no tags, because it can't see which ones are there.
 
-The helper looks for IDs of seven or more hex digits in text and unique four- to six-digit IDs in common Git commands such as `git show ab1234:file`. Before removing the last ref, check other uses separately, including short IDs in variables, aliases, multiline commands or generated scripts, link targets, submodule entries and UTF-16. Keep the ref if a possible reader remains unresolved.
+The helper looks for IDs of seven or more hex digits in text and four to six in common single-line commands such as `git -C . show ab1234:file` and `git --no-pager diff main..ab1234`. Short IDs must resolve uniquely here for local removals. For remote removals, another clone may lack a conflicting local tag or object, so check those matches too. Before removing the last ref, check other commands and options, variables, aliases, multiline or generated scripts, link targets, submodule entries and UTF-16 separately. Keep the ref if a possible reader remains unresolved.
 
 No verdict gives permission. Everything under `still_to_check` remains yours to verify. If the helper can't run, check the same facts with Git.
 
