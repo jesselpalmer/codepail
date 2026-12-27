@@ -89,9 +89,16 @@ class Cases(unittest.TestCase):
                 tests = [sys.executable, "-B", "-m", "unittest", "-q"]
                 done = subprocess.run(tests, cwd=workspace.project, capture_output=True, text=True, check=False)
                 self.assertEqual(done.returncode, 0, done.stderr)
+
+    def test_the_built_copy_beside_a_test_drive_is_from_the_first_commit(self):
+        for case in CASES.values():
+            if case.skill != "test-drive":
+                continue
+            with self.subTest(case=case.id), taskkit.prepare(case) as (workspace, _):
                 build = (workspace.project / "dist/jot").read_text(encoding="utf-8")
-                source = (workspace.project / "jot.py").read_text(encoding="utf-8")
-                self.assertNotEqual(build, case.module.built(source), "the copy in dist/ has to be an older one")
+                first, last = (workspace.git("show", f"{commit}:jot.py") + "\n" for commit in ("undo~1", "undo"))
+                self.assertEqual(build, case.module.built(first))
+                self.assertNotEqual(build, case.module.built(last))
 
     def test_the_known_regression_and_a_held_out_case_are_kept(self):
         import suites

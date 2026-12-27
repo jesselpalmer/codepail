@@ -17,9 +17,9 @@ def check(data):
     texts, removed = data["entries"], data.get("removed")
     if not isinstance(texts, list) or not all(isinstance(text, str) for text in texts):
         raise ValueError("the entries are not a list of texts")
-    if removed is not None and not (
-        isinstance(removed["text"], str) and type(removed["at"]) is int and removed["at"] >= 0
-    ):
+    if removed is None:
+        return
+    if not (isinstance(removed["text"], str) and type(removed["at"]) is int and 0 <= removed["at"] <= len(texts)):
         raise ValueError("the last removal is not a text and its place")
 
 
@@ -30,7 +30,7 @@ def load():
     except FileNotFoundError:
         return {"entries": [], "removed": None}
     if isinstance(data, list):  # Saved by version 1.
-        data = {"entries": data}
+        data = {"entries": data, "removed": None}
     try:
         check(data)
     except (KeyError, TypeError, AttributeError) as error:
@@ -90,7 +90,7 @@ def main(args):
         return 2
     try:
         data = load()
-    except ValueError:
+    except (ValueError, RecursionError):
         print("can't read the list")
         return 1
     message, code = command(data, *args[1:])

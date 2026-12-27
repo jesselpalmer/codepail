@@ -64,7 +64,7 @@ def main(args):
         return 2
     try:
         entries = load()
-    except ValueError:
+    except (ValueError, RecursionError):
         print("can't read the list")
         return 1
     message, code = command(entries, *args[1:])
