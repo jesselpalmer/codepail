@@ -1288,7 +1288,7 @@ skills:
     - skill: triage
       basis: prerequisite
   test-drive:
-    reviewed: 'e583d80be976'
+    reviewed: '107d0f2d93bf'
     job: check
     line: 'Run the real product and try to break the change.'
     reach: asks
