@@ -756,6 +756,39 @@ class Records(Delivery):
         self.assertEqual(self.live(name), "moved")
         self.refused("still registered", "settle", self.record, name, "removed", "--evidence", "old path absent")
 
+    def test_a_reused_folder_number_does_not_find_a_checkout_with_a_token(self):
+        self.start()
+        name = self.worktree()["ids"]["worktree"]
+        self.git("worktree", "move", str(self.root / "topic"), str(self.root / "other"))
+        folder = self.git("rev-parse", "--absolute-git-dir", cwd=self.root / "other")
+        Path(folder, delivery.TOKEN_FILE).unlink()  # Now only the folder's number matches.
+        self.status = 3
+        self.assertEqual(self.live(name), "absent")
+
+    def test_a_registration_that_cannot_be_read_does_not_stop_the_others(self):
+        self.start()
+        ids = self.worktree()["ids"]
+        gone = self.worktree("gone")["ids"]["worktree"]
+        for name in ("place", "plain"):
+            (self.root / name).mkdir()
+            self.git("worktree", "add", "-q", "--detach", str(self.root / name / "other"), self.base)
+        self.git("worktree", "remove", str(self.root / "gone"))
+        self.status = 3
+        self.assertEqual(self.live(gone), "absent")
+        settle = ("settle", self.record, gone, "removed", "--evidence", "git worktree remove")
+        shutil.rmtree(self.root / "place")
+        (self.root / "place").symlink_to("place")  # A link to itself gives an error even to root.
+        (self.root / "plain/other/.git").unlink()
+        for path in ("place", "plain"):
+            with self.subTest(path):
+                rows = {row["id"]: row for row in self.call("reconcile", self.record, status=3)["resources"]}
+                self.assertEqual((rows[gone]["live"], rows[ids["worktree"]]["live"]), ("unknown", "unchanged"))
+                self.assertIn(str(self.root / path / "other"), rows[gone]["note"])
+                self.refused("can't be read", *settle)
+                (self.root / "place").unlink(missing_ok=True)
+        shutil.rmtree(self.root / "plain/other")
+        self.call(*settle)
+
     def test_automatic_confirmation_cannot_adopt_a_replacement(self):
         self.start()
         confirm = delivery.confirm

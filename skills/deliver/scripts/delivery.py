@@ -293,7 +293,10 @@ def live(kind, locator, cwd):
         found.update(changed=info.st_ctime_ns, born=getattr(info, "st_birthtime", None))
     if kind == "worktree":
         found["registered"] = entry is not None
-        found["token"] = worktree_token(locator)
+        try:
+            found["token"] = worktree_token(locator)
+        except OSError as error:
+            return f"can't look inside {locator}: {error.strerror}"
         found["branch"] = (entry or {}).get("branch", "")
         found["head"] = (entry or {}).get("HEAD", "")
     return found
@@ -322,7 +325,7 @@ def worktree_token(path, check=False):
     folder = git("rev-parse", "--absolute-git-dir", cwd=path, check=check) if os.path.isdir(path) else None
     try:
         return Path(folder, TOKEN_FILE).read_text(encoding="utf-8").strip() if folder else None
-    except OSError:
+    except FileNotFoundError:
         return None
 
 
@@ -344,22 +347,29 @@ def original_pair(item, now, record, cwd):
 
 
 def moved_worktree(item, record, cwd):
-    """Look for the checkout token or recorded directory identity under another registration."""
-    token = item.get("identity", {}).get("token") or f"{record.about['run']} {item['id']}"
+    """A verdict and note when an absent checkout is registered elsewhere, or when that can't be ruled out."""
+    old = item.get("identity", {})
+    token, unread = old.get("token") or f"{record.about['run']} {item['id']}", []
     for entry in worktrees(cwd):
         path = entry["worktree"]
         if path == item["locator"]:
             continue
-        if worktree_token(path) == token:
-            return path
-        # Manual plan/confirm checkouts have no token. A move on the same volume preserves identity.
-        old = item.get("identity", {})
         try:
             info = os.lstat(path)
-        except FileNotFoundError:
+            found = worktree_token(path, check=True) == token
+        except (OSError, Refused) as error:
+            # A registration without a folder holds no checkout, unless reading changed a byte of its path.
+            if not isinstance(error, (FileNotFoundError, NotADirectoryError)) or re.search(r"[\n\ufffd]", path):
+                unread.append(path)
             continue
-        if (info.st_dev, info.st_ino) == (old.get("device"), old.get("inode")):
-            return path
+        # A checkout made by hand has no token, but a move on the same volume keeps its folder. With a token
+        # the folder says nothing, because a deleted folder's number can go to the next one.
+        if not old.get("token"):
+            found = found or (info.st_dev, info.st_ino) == (old.get("device"), old.get("inode"))
+        if found:
+            return "moved", f"absent at the recorded path. The checkout is still registered at {path}"
+    if unread:
+        return "unknown", f"absent at the recorded path, but it may be at {', '.join(unread)}, which can't be read"
     return None
 
 
@@ -422,7 +432,7 @@ def assess(item, record, cwd):
     if kind == "worktree" and now is None and state not in FINISHED:
         moved = moved_worktree(item, record, cwd)
         if moved:
-            return "moved", f"absent at the recorded path. The checkout is still registered at {moved}"
+            return moved
     if state == "pending creation":
         if now is None:
             return "absent", "confirm that its creation can't still finish before trying again"
@@ -642,7 +652,7 @@ def settle(args):
     if args.outcome in FINISHED and item["kind"] == "worktree" and now is None:
         moved = moved_worktree(item, record, args.repo)
         if moved:
-            raise Refused(f"the worktree is still registered at {moved}")
+            raise Refused(f"{moved[0]}: {moved[1]}")
     if args.outcome in FINISHED and isinstance(now, dict):
         raise Refused(f"{item['locator']} is still there")
     if args.outcome in FINISHED and now and item["kind"] != "service":
