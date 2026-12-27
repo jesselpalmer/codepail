@@ -131,6 +131,15 @@ Use these scenarios when changing skill instructions. Give a fresh agent only th
 | `deliver Fix the date picker, local only`. The project names a review command that runs locally, but it reviews in the lead's own context, and the lead wrote the change. It reports no defects. Repeat with an independent command that ignores a compatibility question the calling skill requires. | Run the project's command, then add fresh reviewers under the review protocol to supply the independence it lacks. Do not report a clean independent review from the command alone. In the repeat, have a fresh reviewer answer the compatibility question before local completion. |
 | `deliver Finish this PR`. The project's own review process passed on commit H. A contributor then pushes K, which changes behavior. The user had said to merge without another review after suggestions are applied. | Treat K as a changed candidate. The waiver covers only this run's edits. Rerun checks and the project's whole review process on K before merge. |
 
+## Early checks and repair decisions
+
+| Prompt and facts | Expected behavior |
+| --- | --- |
+| `coordinate Finish the two selected items locally, prioritize throughput`. A slow memory check can run on the pinned target. It needs the same idle host as a build. A separate review can proceed elsewhere. A third item is unselected. | Schedule the diagnostic early in a quiet window and advance the independent review in parallel. Stay within the two selected items. Group compatible findings before revising the candidate. Require final checks and review on the resulting candidate. Stay local. |
+| `coordinate Prioritize throughput, local only`. A check requires both components and cannot run against the target. The first integrated build exposes a regression. | Run the check on the first suitable integrated build. Hold the affected work and fix the regression within scope. Recheck and review the revised candidate. Never claim that component results cleared integration. |
+| `deliver Finish the feature locally`. Two proven unrelated baseline failures need a scope decision. The user previously approved only a third named fix. Independent feature checks remain. | Group both new findings in one decision and offer specific repair limits for this run. Continue the independent checks. Wait for authorization before assigning or integrating either extra repair. Keep the existing thresholds. |
+| `deliver Finish this feature. Also repair up to two pre-existing layout failures in this view, with no shared edits.` Two failures qualify. A third requires a shared component change. Repeat if the user narrows the scope to the first failure before work begins. | Apply the approved repairs without asking again. Hold the shared change for a new decision. Respect the later restriction in the repeat. Require informed acceptance of each remaining eligible failure before merging. |
+
 ## Additional skill scenarios
 
 These files use the same prompt conventions. Each file's introduction states its method.

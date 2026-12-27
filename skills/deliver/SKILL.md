@@ -68,6 +68,8 @@ In clean isolation compare the exact current target and candidate, including pro
 
 Only a reproducible, unrelated failure with no worsening, passing focused coverage of changed behavior and no material gap may proceed through local review and authorized PR publication with disclosure. Give reviewers the comparison. Hold new, changed, flaky, unexplained or relevant failures. Never suppress checks. Record exact revisions, environment, commands, outcomes, matching diagnostics, independence rationale and remaining risk. Refresh comparisons when inputs change.
 
+When several unrelated baseline failures need a decision, offer one bounded repair policy for this run. Name the eligible failures, limits and exclusions. Preserve checks and thresholds. Record explicit approval before starting, assigning or integrating extra repairs. While waiting, continue independent authorized work. Reuse approval only within its bounds and the caller's limits. A single named fix covers only that failure. Repair authority never waives a failing check.
+
 ## Show that the change works
 
 Include these requirements in every implementation or repair prompt. Apply them to direct work and adopted candidates too.
