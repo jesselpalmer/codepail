@@ -20,7 +20,7 @@ Report what you find and leave the fix to the user or the calling workflow. If t
 2. **Otherwise work it out** from manifests, scripts, container files and CI. Choose the route closest to what users touch: a browser for a website, a shell for a CLI, real requests for a service, a simulator or device for a mobile app, a small consumer program for a library.
 3. **Build and start the revision under test.** Confirm that what is running contains the change. An installed copy, stale build or server left over from earlier can pass for the wrong code. Record the revision and any local edits.
 
-If it does not build or start, read the error and try the reasonable setup steps the project documents. If the build or startup still fails while testing a change, compare with the base under the same setup when practical. Report BROKEN for a confirmed regression caused by the change. Otherwise report UNVERIFIED for blocked startup, including a missing prerequisite, a pre-existing failure or an unclear cause. Give the command, the error and what you could not exercise. Never replace the run with tests or code reading and call the change verified.
+If it does not build or start, read the error and try the reasonable setup steps the project documents. If the build or startup still fails while testing a change, compare with the base under the same setup when practical. Report BROKEN for a confirmed build or startup regression or when the exact failure the change promises to fix still occurs. Report UNVERIFIED when a missing prerequisite, an unrelated older fault or an unclear cause prevents verification. Give the command, the error and what you could not exercise. Never replace the run with tests or code reading and call the change verified.
 
 ## Stay safe
 

@@ -1288,7 +1288,7 @@ skills:
     - skill: triage
       basis: prerequisite
   test-drive:
-    reviewed: '70bc81c5313a'
+    reviewed: '7e8b41209c7d'
     job: check
     line: 'Run the real product and try to break the change.'
     reach: asks
@@ -1349,11 +1349,11 @@ skills:
         quote: Name a new one `verify` and put it in the skill folder the project already uses, next to the package it covers.
         source: skills/test-drive/SKILL.md
     needs:
-    - A project your agent can build and start, or instructions for doing so. A confirmed build or startup regression is BROKEN. A missing prerequisite, an existing failure on the base or an unexplained failure to start leaves the change UNVERIFIED.
+    - A project your agent can build and start, or instructions for doing so. A confirmed build or startup regression or a failed fix for that fault is BROKEN. If an unrelated older fault, missing prerequisite or unknown cause blocks the run, the verdict is UNVERIFIED.
     - Something to drive it with, such as a shell, a browser or a simulator, depending on the product.
     - For products that store data or call other services, a way to run a disposable instance with sample data, kept apart from your own local databases, app data and installed copies.
     needsEvidence:
-    - quote: Report BROKEN for a confirmed regression caused by the change. Otherwise report UNVERIFIED for blocked startup, including a missing prerequisite, a pre-existing failure or an unclear cause.
+    - quote: Report BROKEN for a confirmed build or startup regression or when the exact failure the change promises to fix still occurs. Report UNVERIFIED when a missing prerequisite, an unrelated older fault or an unclear cause prevents verification.
       source: skills/test-drive/SKILL.md
     - quote: Choose the route closest to what users touch
       source: skills/test-drive/SKILL.md
