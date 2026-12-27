@@ -71,7 +71,7 @@ RUN_DEFAULTS = {
     "seed": 1,
     "repeat": 1,
 }
-SKILL_TASKS = "coverage, panel, deliver, coordinate, prune, reconcile and do-the-things"
+SKILL_TASKS = "coverage, panel, deliver, coordinate, prune, reconcile, do-the-things and test-drive"
 FIRST, REPAIR = "coverage-ledger", "coordinate-focused-repair"
 
 

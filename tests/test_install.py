@@ -21,25 +21,26 @@ CHAINS = {
     "start-task": ["start-task"],
     "panel": ["panel"],
     "prune": ["prune"],
-    "deliver": ["panel", "prune", "deliver"],
-    "coordinate": ["panel", "prune", "deliver", "coordinate"],
-    "deps": ["panel", "prune", "deliver", "coordinate", "deps"],
+    "deliver": ["panel", "prune", "test-drive", "deliver"],
+    "coordinate": ["panel", "prune", "test-drive", "deliver", "coordinate"],
+    "deps": ["panel", "prune", "test-drive", "deliver", "coordinate", "deps"],
     "triage": ["triage"],
     "reconcile": ["reconcile"],
     "backlog": ["reconcile", "backlog"],
-    "coverage": ["triage", "panel", "prune", "deliver", "coordinate", "ci", "wrap", "coverage"],
-    "ci": ["panel", "prune", "deliver", "coordinate", "ci"],
+    "coverage": ["triage", "panel", "prune", "test-drive", "deliver", "coordinate", "ci", "wrap", "coverage"],
+    "ci": ["panel", "prune", "test-drive", "deliver", "coordinate", "ci"],
     "ready": ["ready"],
     "test-drive": ["test-drive"],
     "design": ["panel", "design"],
     "retro": ["retro"],
     "wrap": ["prune", "wrap"],
-    "release": ["panel", "prune", "deliver", "release"],
+    "release": ["panel", "prune", "test-drive", "deliver", "release"],
     "do-the-things": [
         "reconcile",
         "triage",
         "panel",
         "prune",
+        "test-drive",
         "deliver",
         "coordinate",
         "wrap",
@@ -854,7 +855,9 @@ class InstallerTests(unittest.TestCase):
     def test_failure_in_a_later_folder_keeps_earlier_links_and_resumes(self):
         other = self.home / "other/skills"
         with self.deny(Path.symlink_to, lambda link: link.parent == other):
-            with self.assertRaisesRegex(OSError, re.escape(f"Links made before this remain: 3 in {self.dest}.")):
+            with self.assertRaisesRegex(
+                OSError, re.escape(f"Links made before this remain: {len(CHAINS['deliver'])} in {self.dest}.")
+            ):
                 self.run_install(["deliver"], [self.dest, other])
             code, output, errors = self.run_main("--into", str(other), "triage")
         self.assertEqual(code, 1)

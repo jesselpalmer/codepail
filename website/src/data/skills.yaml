@@ -684,7 +684,7 @@ skills:
     - skill: prune
       basis: editorial
   deliver:
-    reviewed: '948f964014ca'
+    reviewed: '5a6d13148887'
     job: build
     line: 'Take one change through tests, independent review and a PR.'
     reach: publishes
@@ -775,7 +775,7 @@ skills:
         quote: A review-only request ends with a report and permits no implementation or remote writes.
         source: skills/deliver/SKILL.md
     needs:
-    - The panel and prune skills from the same installation, which the installer adds. If the review protocol is missing or incompatible, delivery is held.
+    - The panel, prune and test-drive skills from the same installation, which the installer adds. If the review protocol is missing or incompatible, delivery is held. If test-drive is missing or incompatible, delivery continues and the report says so.
     - A Git repository and Git worktrees. New work gets a unique branch and a dedicated worktree.
     - 'For remote delivery: access to the repository host. Repository rules, protections and required approvals still apply.'
     - A restricted, disposable environment for running untrusted code. If required checks cannot run safely, the item is held.
@@ -819,7 +819,7 @@ skills:
     - skill: prune
       basis: prerequisite
   coordinate:
-    reviewed: '652dec78c690'
+    reviewed: '8627f2f8a027'
     job: build
     line: 'Run several changes in parallel, each one reviewed.'
     reach: publishes
@@ -913,7 +913,7 @@ skills:
         source: skills/coordinate/SKILL.md
     needs:
     - A goal or a backlog. No ticket is required.
-    - The deliver, panel and prune skills from the same installation, which the installer adds. If the chain is incomplete or incompatible, delivery pauses.
+    - The deliver, panel and prune skills from the same installation, which the installer adds. If the chain is incomplete or incompatible, delivery pauses. It also adds test-drive, which each item continues without if it is missing or incompatible.
     - An agent that can start subagents. Without them the lead implements ready items one at a time, and each item stops before any stage that needs a clean review, unless the project's own review process supplies independent reviewers before the change is pushed.
     - 'For remote delivery: access to the repository host. Deliver''s preflight runs early for the whole queue.'
     needsEvidence:
@@ -1385,6 +1385,8 @@ skills:
         BROKEN: The change fails its promise or damages something else.
         UNVERIFIED: The product did not start, or an essential part of the promise could not be exercised.
     related:
+    - skill: deliver
+      basis: installs this skill
     - skill: coverage
       basis: editorial
     - skill: panel
@@ -1517,7 +1519,7 @@ skills:
     - skill: panel
       basis: prerequisite
   deps:
-    reviewed: '82095fd8632e'
+    reviewed: 'bdf929388eb2'
     job: ship
     line: 'Audit dependencies, or fix, review and merge updates.'
     reach: publishes
@@ -1613,7 +1615,7 @@ skills:
     - A repository with manifests and lockfiles. They are read locally before any lookup.
     - An approved advisory source. A lookup that would disclose your package inventory needs approval for that data and destination.
     - A disposable isolated environment for any command that could load untrusted code. Without safe execution it falls back to static evidence.
-    - 'For repairs: the coordinate, deliver, panel and prune skills from the same installation, which the installer adds. If one is missing or incompatible it finishes the audit and stops before repairs. Audits work independently.'
+    - 'For repairs: the coordinate, deliver, panel and prune skills from the same installation, which the installer adds. If one is missing or incompatible it finishes the audit and stops before repairs. Repairs continue without test-drive, which the installer also adds. Audits work independently.'
     needsEvidence:
     - quote: Read manifests and locks locally before lookups.
       source: skills/deps/SKILL.md
@@ -1621,7 +1623,7 @@ skills:
       source: README.md
     - quote: Fall back to static evidence when safe execution is unavailable.
       source: skills/deps/SKILL.md
-    - quote: If any required skill is missing or incompatible, finish the audit, report the gap, suggest `python3 install.py deps` from the current Codepail release, and stop before repairs.
+    - quote: If any required skill other than test-drive is missing or incompatible, finish the audit, report the gap, suggest `python3 install.py deps` from the current Codepail release, and stop before repairs.
       source: skills/deps/SKILL.md
     examples:
     - prompt: deps audit only
