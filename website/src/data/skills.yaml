@@ -1382,8 +1382,8 @@ skills:
       - UNVERIFIED
       meanings:
         WORKS: The promised behavior ran, and no attempt exposed a fault in the change.
-        BROKEN: The change fails its promise or damages something else.
-        UNVERIFIED: The product did not start, or an essential part of the promise could not be exercised.
+        BROKEN: The change fails its promise, breaks the build or startup, or damages something else.
+        UNVERIFIED: You could not exercise the product or an essential part of the promise and found no confirmed fault in scope.
     related:
     - skill: deliver
       basis: installs this skill
