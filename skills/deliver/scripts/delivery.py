@@ -613,17 +613,68 @@ def worktree(args):
     return {**result, "note": "Repository hooks were not run."}, 0
 
 
+def branch_tip(name, cwd):
+    """Read a direct local or tracking branch. Never let revision syntax or a tag select its commit."""
+    if name.startswith("refs/"):
+        candidates = [name]
+    else:
+        candidates = [f"refs/{name}", f"refs/heads/{name}", f"refs/tags/{name}", f"refs/remotes/{name}"]
+        candidates.append(f"refs/remotes/{name}/HEAD")
+    if "\ufffd" in name or git("check-ref-format", candidates[0], cwd=cwd, check=False) is None:
+        raise Refused(f"{name} is not a branch name")
+    rows = git("for-each-ref", "--format=%(refname) %(objectname) %(objecttype) %(symref)", *candidates, cwd=cwd)
+    # Patterns also match descendants. Only ASCII spaces and newlines separate Git's fields and rows.
+    matches = [row for row in rows.split("\n") if row.partition(" ")[0] in candidates]
+    if not matches:
+        raise Refused(f"{name} does not exist here")
+    if len(matches) != 1 or name == "HEAD" or OID.fullmatch(name):
+        raise Refused(f"{name} is ambiguous. Give the full branch ref")
+    ref, oid, kind, *symbolic = matches[0].rstrip(" ").split(" ")
+    if symbolic or kind != "commit" or not ref.startswith(("refs/heads/", "refs/remotes/")):
+        raise Refused(f"{name} is not a direct local or remote-tracking branch")
+    return ref, oid
+
+
+def check_checkout(path, expected, differ, unknown):
+    """Check each gitlink in its own checkout, including its own filter and hidden-file checks."""
+    if not path.is_dir() or git("rev-parse", "--show-toplevel", cwd=path) != str(path):
+        unknown.append(f"{path} is not an initialized checkout")
+        return
+    if git("show-ref", "--verify", "--hash", "HEAD", cwd=path) != expected:
+        differ.append(f"{path} is not at the expected head {expected}")
+    if repository_filters(path):
+        unknown.append(f"{path} sets its own Git filters, which status would run, so its edits are unknown")
+        return
+    # Override ignore=all to check staged and changed gitlinks. Don't run status inside a child before
+    # checking its settings: even an ordinary status there could execute a repository's filter program.
+    if git("status", "--porcelain", "--untracked-files=normal", "--ignore-submodules=dirty", cwd=path):
+        differ.append(f"{path} has uncommitted changes")
+        return
+    for entry in git("ls-files", "-v", "--stage", "-z", cwd=path).split("\0"):
+        if re.match(r"[a-zS] ", entry):
+            unknown.append(f"{path} has files that hide their edits, by skip-worktree or assume-unchanged")
+            return
+        if entry.startswith("H 160000 "):
+            info, _, name = entry.partition("\t")
+            child = path / name
+            if "\ufffd" in name or "\n" in name or os.path.realpath(child) != str(child):
+                unknown.append(f"{path} has a submodule whose path can't be verified")
+                continue
+            check_checkout(child, info.split()[2], differ, unknown)
+
+
 def revisions(args):
     """Compare the recorded revisions with what is there now. Reads only."""
     differ, unknown, facts = [], [], {}
     for name in ("base", "head", "integration"):
         value = getattr(args, name)
-        if value and not OID.fullmatch(value):
+        if value is None:
+            continue
+        if not OID.fullmatch(value):
             raise Refused(f"--{name} needs a full commit ID, because a branch name can move")
-        if value:
-            facts[name] = commit(value, args.repo)
-            if facts[name] is None:
-                unknown.append(f"{name} {value} is not in this repository")
+        facts[name] = value if commit(value, args.repo) == value else None
+        if facts[name] is None:
+            unknown.append(f"{name} {value} is not in this repository as a commit")
     if git("rev-parse", "--is-shallow-repository", cwd=args.repo) == "true":
         unknown.append("the history is shallow, so ancestry can't be proven")
     facts["repository"] = repository(args.repo)
@@ -631,15 +682,28 @@ def revisions(args):
         differ.append("this is not the repository the record belongs to")
     if facts.get("base") and facts.get("head"):
         facts["merge_base"] = git("merge-base", facts["base"], facts["head"], cwd=args.repo, check=False)
-        if facts["merge_base"] != facts["base"]:
-            differ.append("the head does not contain the base")
+        if not facts["merge_base"]:
+            differ.append("the head does not contain the base and no common ancestor was found")
+        elif facts["merge_base"] != args.base and not args.integration:
+            unknown.append("the head lacks base commits. Give the tested prospective merge ID with --integration")
+    known = {}
     for label, name, expected in (("target", args.target, args.base), ("branch", args.branch, args.head)):
-        if not name:
+        if name is None:
             continue
-        facts[label] = commit(name, args.repo)
-        if facts[label] is None:
-            unknown.append(f"{label} {name} does not exist here")
-        elif facts[label] != expected:
+        try:
+            ref, facts[label] = branch_tip(name, args.repo)
+        except Refused as error:
+            facts[label] = None
+            unknown.append(f"{label} {error}")
+            continue
+        facts[f"{label}_ref"] = ref
+        if args.remote:
+            # Infer pins for --remote-ref only from resolved branches. Two different pins need an explicit ID.
+            for prefix in ("refs/heads/", f"refs/remotes/{args.remote}/"):
+                if ref.startswith(prefix):
+                    branch = ref.removeprefix(prefix)
+                    known[branch] = expected if known.get(branch, expected) == expected else None
+        if facts[label] != expected:
             ancestor = (
                 git("merge-base", "--is-ancestor", expected, facts[label], cwd=args.repo, check=False) is not None
             )
@@ -647,25 +711,24 @@ def revisions(args):
                 f"{label} {name} {'advanced' if ancestor else 'was replaced'}: {expected} is now {facts[label]}"
             )
     if facts.get("integration"):
-        facts["parents"] = git("rev-parse", f"{facts['integration']}^@", cwd=args.repo).split()
-        inputs = {args.base, args.head}
-        if not inputs <= set(facts["parents"]) and facts["integration"] != args.head:
-            unknown.append(
-                "the integration doesn't have the base and head as parents, so show another way what it holds"
-            )
+        # An exact ID pins the tree. Record it for comparison with test evidence, including conflict resolutions.
+        inputs = git("rev-parse", f"{args.integration}^{{tree}}", f"{args.integration}^@", cwd=args.repo, check=False)
+        if not inputs:
+            unknown.append("could not inspect the integration tree and parents")
+        else:
+            tree, *parents = inputs.split()
+            facts.update(tree=tree, parents=parents)
+            fast_forward = args.integration == args.head and facts.get("merge_base") == args.base
+            if not fast_forward and parents != [args.base, args.head]:
+                unknown.append(
+                    "the integration doesn't have the base and head as parents in order with no other inputs"
+                )
     for path in args.worktree or []:
-        if commit("HEAD", path) != args.head:
-            differ.append(f"{path} is not at the head")
-        if repository_filters(path):
-            unknown.append(f"{path} sets its own Git filters, which status would run, so its edits are unknown")
-        elif git("status", "--porcelain", "--untracked-files=normal", cwd=path):
-            differ.append(f"{path} has uncommitted changes")
-        elif re.search(r"^[a-zS] ", git("ls-files", "-v", cwd=path), re.MULTILINE):
-            unknown.append(f"{path} has files that hide their edits, by skip-worktree or assume-unchanged")
+        try:
+            check_checkout(Path(os.path.realpath(path)), args.head, differ, unknown)
+        except (OSError, Refused) as error:
+            unknown.append(f"could not inspect {path}: {error}")
     if args.remote:
-        # The commit each remote branch should have: as given, or that of the --branch or --target with its name.
-        known = {re.sub(r"^refs/heads/", "", args.branch or ""): args.head}
-        known[re.sub(rf"^(refs/heads/|(refs/remotes/)?{re.escape(args.remote)}/)", "", args.target or "")] = args.base
         wanted = {}
         for given in args.remote_ref or []:
             name, _, oid = given.partition("=")

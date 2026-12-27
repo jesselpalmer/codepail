@@ -537,6 +537,34 @@ class Revisions(Delivery):
         found = self.check("--target", "main", "--branch", "topic", "--worktree", self.root / "wt")
         self.assertEqual((found["verdict"], found["differs"], found["unknown"]), ("matches", [], []))
 
+    def test_tags_cannot_hide_target_or_source_movement(self):
+        self.git("tag", "main", self.base)
+        self.git("tag", "topic", self.head)
+        self.git("tag", "refs/heads/main", self.base)
+        self.git("tag", "refs/heads/topic", self.head)
+        self.commit("target moved")
+        self.git("update-ref", "refs/heads/topic", self.base)
+        found = self.check("--target", "main", "--branch", "topic", status=3)
+        self.assertEqual(found["verdict"], "unknown")
+        self.assertEqual(sum("ambiguous" in reason for reason in found["unknown"]), 2)
+        found = self.check("--target", "refs/heads/main", "--branch", "refs/heads/topic", status=1)
+        self.assertEqual(len(found["differs"]), 2)
+        self.assertEqual(found["facts"]["branch"], self.base)
+
+    def test_only_exact_local_or_tracking_branches_count(self):
+        self.git("update-ref", "refs/remotes/origin/main", self.base)
+        self.git("branch", "origin/main", self.head)
+        self.assertIn("ambiguous", self.check("--target", "origin/main", status=3)["unknown"][0])
+        self.check("--target", "refs/remotes/origin/main", "--branch", "refs/heads/origin/main")
+        name = "fix\u3000x\u2028y"
+        self.git("branch", name, self.head)
+        self.assertEqual(self.check("--branch", name)["facts"]["branch_ref"], f"refs/heads/{name}")
+        self.git("tag", "only-tag", self.head)
+        self.git("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
+        for name in ("only-tag", "refs/tags/only-tag", "topic^0", "origin/HEAD"):
+            with self.subTest(name=name):
+                self.assertEqual(self.check("--branch", name, status=3)["verdict"], "unknown")
+
     def test_drift_is_named(self):
         self.git("worktree", "add", "-q", str(self.root / "wt"), "topic")
         (self.root / "wt/new").write_text("edited")
@@ -558,6 +586,8 @@ class Revisions(Delivery):
         self.assertIn(
             "full commit ID", self.call("revisions", "--base", "main", "--head", "topic", status=1)["refused"]
         )
+        self.git("tag", "-a", "-m", "annotated", "tagged", self.head)
+        self.check(head=self.git("rev-parse", "refs/tags/tagged"), status=3)
 
     def test_an_integration_shows_its_parents(self):
         self.git("switch", "-q", "--detach", "main")
@@ -567,6 +597,43 @@ class Revisions(Delivery):
         found = self.check("--integration", merged, status=3)
         self.assertIn(self.head, found["facts"]["parents"])
         self.assertIn("doesn't have the base and head as parents", found["unknown"][0])
+
+    def test_adopted_branch_needs_integration_when_behind_and_new_proof_when_it_moves(self):
+        source = "refs/remotes/origin/dependabot/lib"
+        self.git("update-ref", source, self.head)
+        candidate = self.root / "bot"
+        self.git("worktree", "add", "-q", "--detach", str(candidate), self.head)
+        base = self.commit("new consumer", docs="details")
+        live = ("--record", self.start(), "--target", "main", "--branch", source, "--worktree", candidate)
+        self.assertEqual(self.check(*live, base=base, status=3)["verdict"], "unknown")
+        self.check(*live, "--integration", self.head, base=base, status=3)
+        self.git("switch", "-q", "--detach", base)
+        self.git("merge", "-q", "--no-ff", "-m", "prospective", self.head)
+        merged = self.git("rev-parse", "HEAD")
+        proof = (*live, "--integration", merged)
+        found = self.check(*proof, base=base)
+        self.assertEqual(found["verdict"], "matches")
+        self.assertEqual(found["facts"]["parents"], [base, self.head])
+        self.assertEqual(found["facts"]["tree"], self.git("rev-parse", "HEAD^{tree}"))
+        self.assertEqual(self.git("ls-tree", "--name-only", merged).splitlines(), ["docs", "new"])
+        self.git("update-ref", source, merged)
+        self.assertIn("dependabot/lib advanced", self.check(*proof, base=base, status=1)["differs"][0])
+        self.git("update-ref", source, self.head)
+        self.git("update-ref", "refs/heads/main", merged)
+        self.assertIn("main advanced", self.check(*proof, base=base, status=1)["differs"][0])
+
+    def test_integration_requires_the_exact_ordered_pair_or_a_fast_forward(self):
+        self.check("--integration", self.head)
+        tree = self.git("rev-parse", f"{self.head}^{{tree}}")
+        other = self.git("commit-tree", tree, "-m", "unrelated")
+        for parents in ((self.head, self.base), (self.base, self.head, other)):
+            with self.subTest(parents=parents):
+                args = [arg for parent in parents for arg in ("-p", parent)]
+                merged = self.git("commit-tree", tree, *args, "-m", "wrong group")
+                found = self.check("--integration", merged, status=3)
+                self.assertEqual(found["facts"]["parents"], list(parents))
+        merged = self.git("commit-tree", tree, "-p", self.base, "-p", other, "-m", "unrelated pair")
+        self.assertEqual(self.check("--integration", merged, head=other, status=1)["verdict"], "differs")
 
     def test_a_remote_is_read_only_when_asked(self):
         self.git("init", "-q", "--bare", str(self.root / "origin.git"))
@@ -578,12 +645,48 @@ class Revisions(Delivery):
         self.assertIn("and not", self.check(*remote, f"topic={self.base}", status=1)["differs"][0])
         self.git("push", "-q", "origin", "main")
         self.check(*remote, "main", "--target", "origin/main")
+        self.check(*remote, "topic", "--branch", "refs/remotes/origin/topic")
         found = self.check(*remote, "topic", "--branch", "topic")
         self.assertEqual(found["facts"]["remote"], {"refs/heads/topic": self.head})
         self.assertIn(
             "is not on origin", self.check("--remote", "origin", "--remote-ref", "no", status=3)["unknown"][0]
         )
         self.assertIn("could not be read", self.check("--remote", "gone", "--remote-ref", "no", status=3)["unknown"][0])
+
+    def add_submodule(self):
+        self.git("switch", "-q", "topic")
+        dep = self.repo / "lib folder"
+        self.git("init", "-q", "-b", "main", str(dep))
+        self.commit("library", cwd=dep, lib="v1")
+        self.git("submodule", "add", "--name", "dep", "./lib folder", "lib folder")
+        self.head = self.commit("consumer")
+        self.git("config", "submodule.dep.ignore", "all")
+        return dep
+
+    def test_submodule_ignore_cannot_hide_edits_or_a_different_commit(self):
+        dep = self.add_submodule()
+        self.check("--worktree", self.repo)
+        (dep / "lib").write_text("v2")
+        self.assertEqual(self.git("status", "--porcelain"), "")
+        self.assertIn("lib folder has uncommitted changes", self.check("--worktree", self.repo, status=1)["differs"][0])
+        self.commit("next release", cwd=dep)
+        self.assertEqual(self.check("--worktree", self.repo, status=1)["verdict"], "differs")
+        self.git("add", "lib folder")
+        self.assertEqual(self.check("--worktree", self.repo, status=1)["verdict"], "differs")
+
+    def test_uninspected_submodules_are_unknown_and_filters_do_not_run(self):
+        dep = self.add_submodule()
+        self.git("update-index", "--assume-unchanged", "lib", cwd=dep)
+        self.assertIn("assume-unchanged", self.check("--worktree", self.repo, status=3)["unknown"][0])
+        self.git("update-index", "--no-assume-unchanged", "lib", cwd=dep)
+        self.git("config", "filter.x.clean", f"touch '{self.root}/ran'; cat", cwd=dep)
+        (dep / ".git/info/attributes").write_text("* filter=x\n")
+        (dep / "lib").write_text("edited")
+        self.assertIn("its own Git filters", self.check("--worktree", self.repo, status=3)["unknown"][0])
+        self.assertFalse((self.root / "ran").exists())
+        dep.rename(self.root / "elsewhere")
+        dep.mkdir()
+        self.assertEqual(self.check("--worktree", self.repo, status=3)["verdict"], "unknown")
 
     def test_filters_are_not_run(self):
         self.git("config", "filter.x.clean", f"touch {self.root}/ran; cat")
