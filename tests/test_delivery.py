@@ -1044,6 +1044,15 @@ class Revisions(Delivery):
             with self.subTest(name=name):
                 self.assertEqual(self.check("--branch", name, status=3)["verdict"], "unknown")
 
+    def test_a_record_of_another_repository_differs(self):
+        record = self.start()
+        other = self.root / "other"
+        self.git("clone", "-q", str(self.repo), str(other))
+        self.git("fetch", "-q", "origin", "topic", cwd=other)
+        given = ("revisions", "--record", record, "--base", self.base, "--head", self.head)
+        self.assertEqual(self.call(*given)["verdict"], "matches")
+        self.assertIn("not the repository", self.call(*given, repo=other, status=1)["differs"][0])
+
     def test_drift_is_named(self):
         self.git("worktree", "add", "-q", str(self.root / "wt"), "topic")
         (self.root / "wt/new").write_text("edited")
@@ -1163,9 +1172,31 @@ class Revisions(Delivery):
         (dep / "lib").write_text("edited")
         self.assertIn("its own Git filters", self.check("--worktree", self.repo, status=3)["unknown"][0])
         self.assertFalse((self.root / "ran").exists())
-        dep.rename(self.root / "elsewhere")
-        dep.mkdir()
-        self.assertEqual(self.check("--worktree", self.repo, status=3)["verdict"], "unknown")
+
+    def test_a_submodule_that_is_not_initialized_is_clean_only_when_empty(self):
+        dep = self.add_submodule()
+        self.start()
+        self.base, base = self.head, self.base
+        self.worktree("fresh")
+        self.base = base
+        found = self.check("--branch", "refs/heads/fresh", "--worktree", self.root / "fresh")
+        empty = self.root / "fresh/lib folder"
+        self.assertEqual((found["verdict"], found["unknown"]), ("matches", []))
+        self.assertEqual(found["facts"]["uninitialized_submodules"], [str(empty)])
+        (empty / "stray").write_text("x")
+        self.assertIn("not an initialized", self.check("--worktree", self.root / "fresh", status=3)["unknown"][0])
+        (empty / "stray").unlink()
+        empty.rmdir()
+        self.assertEqual(self.check("--worktree", self.root / "fresh", status=1)["verdict"], "differs")
+        (self.root / "nothing").mkdir()
+        for target in (self.root / "nothing", dep):
+            empty.symlink_to(target)
+            found = self.call(
+                *("revisions", "--base", self.base, "--head", self.head, "--worktree", self.root / "fresh"),
+                status=1,
+            )
+            self.assertNotIn("uninitialized_submodules", found["facts"])
+            empty.unlink()
 
     def test_filters_are_not_run(self):
         self.git("config", "filter.x.clean", f"touch {self.root}/ran; cat")

@@ -837,7 +837,7 @@ def branch_tip(name, cwd):
     return ref, oid
 
 
-def check_checkout(path, expected, differ, unknown):
+def check_checkout(path, expected, differ, unknown, empty):
     """Check each gitlink in its own checkout, including its own filter and hidden-file checks."""
     if not path.is_dir() or git("rev-parse", "--show-toplevel", cwd=path) != str(path):
         unknown.append(f"{path} is not an initialized checkout")
@@ -862,7 +862,10 @@ def check_checkout(path, expected, differ, unknown):
             if "\ufffd" in name or "\n" in name or os.path.realpath(child) != str(child):
                 unknown.append(f"{path} has a submodule whose path can't be verified")
                 continue
-            check_checkout(child, info.split()[2], differ, unknown)
+            if child.is_dir() and not os.listdir(child):
+                empty.append(str(child))  # Not initialized, as in every new worktree. It holds nothing to check.
+                continue
+            check_checkout(child, info.split()[2], differ, unknown, empty)
 
 
 def revisions(args):
@@ -929,11 +932,14 @@ def revisions(args):
                 unknown.append(
                     "the integration doesn't have the base and head as parents in order with no other inputs"
                 )
+    empty = []
     for path in args.worktree or []:
         try:
-            check_checkout(Path(os.path.realpath(path)), args.head, differ, unknown)
+            check_checkout(Path(os.path.realpath(path)), args.head, differ, unknown, empty)
         except (OSError, Refused) as error:
             unknown.append(f"could not inspect {path}: {error}")
+    if empty:
+        facts["uninitialized_submodules"] = empty
     if args.remote:
         wanted = {}
         for given in args.remote_ref or []:
