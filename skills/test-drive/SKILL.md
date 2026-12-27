@@ -36,7 +36,7 @@ Then read the diff and decide where it is most likely to fail. Pick the attempts
 
 - **Odd input:** empty, huge, malformed, unusual characters, wrong type, boundary values.
 - **Repetition:** the same action twice, quickly, at the same time in two places, or again after success.
-- **Interruption:** cancel halfway, close, reload, go back, kill the process, lose the network, then resume.
+- **Interruption:** cancel halfway, close, reload, go back, kill the process, lose the network, then resume. Cause these faults only in the instance you started, never on the whole machine.
 - **Different state:** first use, existing data from the previous version, no permission, a full or missing dependency, the flag off.
 - **Neighbors:** the features that share the code, data or screen that changed.
 
