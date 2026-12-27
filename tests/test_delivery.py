@@ -10,6 +10,7 @@ import time
 import unittest
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
+from threading import Barrier
 from unittest.mock import patch
 
 SCRIPT = Path(__file__).resolve().parents[1] / "skills/deliver/scripts/delivery.py"
@@ -133,12 +134,84 @@ class Records(Delivery):
         fixed = ("--base", base or self.base, "--purpose", "x", "--creator", "lead")
         return ("worktree", self.record, "--branch", branch, "--path", self.root / path, *fixed)
 
+    def reserve_unborn(self):
+        checkout = self.root / "reserved"
+        self.git("worktree", "add", "-q", "--detach", str(checkout), self.base)
+        self.git("switch", "-q", "--orphan", "docs", cwd=checkout)
+        return checkout
+
+    def test_a_worktree_reserves_its_unborn_branch_without_a_ref(self):
+        self.base = self.commit("tracked", tracked="base")
+        checkout = self.reserve_unborn()
+        (checkout / "mine").write_text("staged")
+        self.git("add", "mine", cwd=checkout)
+        (checkout / "mine").write_text("edited")
+        private = Path(self.git("rev-parse", "--absolute-git-dir", cwd=checkout))
+
+        def snapshot():
+            return (
+                self.git("show-ref"),
+                self.git("--no-optional-locks", "status", "--short", "--branch", cwd=checkout),
+                (private / "HEAD").read_bytes(),
+                (private / "index").read_bytes(),
+                {file.name: file.read_bytes() for file in checkout.iterdir()},
+            )
+
+        self.start()
+        self.git("config", "core.ignorecase", "true")
+        before = snapshot()
+        self.refused("already registered", "plan", self.record, *self.branch("docs"))
+        self.refused("already registered", *self.arguments("docs", "other"))
+        self.refused("already registered", *self.arguments("Docs", "other"))
+        self.assertEqual(snapshot(), before)
+        self.assertFalse((self.root / "other").exists())
+        self.assertEqual(self.call("show", self.record)["resources"], [])
+
+    def test_an_unborn_checkout_can_arrive_after_both_plans(self):
+        self.start()
+        plan = delivery.plan
+
+        def reserve(args):
+            result = plan(args)
+            if args.kind == "worktree":
+                self.reserve_unborn()
+            return result
+
+        with patch.object(delivery, "plan", reserve), patch("builtins.print"):
+            result = delivery.main(["--repo", str(self.repo), *map(str, self.arguments("docs", "other"))])
+        self.assertEqual(result, 1)
+        self.assertEqual(self.git("branch", "--list", "docs"), "")
+        self.assertFalse((self.root / "other").exists())
+        self.assertEqual([row["state"] for row in self.call("show", self.record)["resources"]], ["never created"] * 2)
+
+    def test_configured_checkout_hooks_require_manual_setup(self):
+        self.start()
+        self.git("config", "hook.setup.event", "post-checkout")
+        self.git("config", "hook.setup.command", 'echo ran > "$HOME/ran"')
+        self.refused("configured Git hooks", *self.arguments("topic", "topic"))
+        self.assertFalse((self.root / "ran").exists())
+        self.assertFalse((self.root / "topic").exists())
+        self.assertEqual(self.git("branch", "--list", "topic"), "")
+        self.assertEqual(self.call("show", self.record)["resources"], [])
+
+    def test_a_hook_may_be_configured_only_in_the_new_checkout(self):
+        self.start()
+        config = self.root / "extra"
+        self.git("config", "--file", str(config), "hook.setup.event", "post-index-change")
+        self.git("config", "--file", str(config), "hook.setup.command", 'echo ran > "$HOME/ran"')
+        self.git("config", "includeIf.onbranch:topic.path", str(config))
+        self.refused("conditional includes", *self.arguments("topic", "topic"))
+        self.assertFalse((self.root / "ran").exists())
+        self.assertEqual(self.call("show", self.record)["resources"], [])
+
     def test_hooks_do_not_run(self):
         self.start()
         hook = self.repo / ".git/hooks/post-checkout"
         hook.parent.mkdir(exist_ok=True)
         hook.write_text(f"#!/bin/sh\ntouch {self.root}/ran\n")
         hook.chmod(0o755)
+        self.git("config", "hook.linter.event", "pre-commit")
+        self.git("config", "hook.linter.command", 'echo ran > "$HOME/ran"')
         self.worktree()
         self.assertFalse((self.root / "ran").exists())
 
@@ -169,6 +242,33 @@ class Records(Delivery):
         self.git("branch", "later")
         self.assertEqual(self.live(planned), "unproven")
         self.refused("isn't proof", "confirm", self.record, planned)
+
+    def test_switching_a_checkout_cannot_transfer_branch_ownership(self):
+        self.start()
+        owned = self.worktree()
+        planned = self.plan("branch", "refs/heads/later")["id"]
+        self.git("branch", "later")
+        self.status = 3
+        self.assertEqual(self.live(planned), "unproven")
+        self.git("switch", "-q", "later", cwd=owned["path"])
+        self.assertEqual(self.live(planned), "unproven")
+        self.refused("isn't proof", "confirm", self.record, planned)
+
+    def test_the_original_checkout_cannot_vouch_for_a_recreated_branch(self):
+        self.start()
+        with patch.object(delivery, "confirm", side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
+            delivery.main(["--repo", str(self.repo), *map(str, self.arguments("topic", "topic"))])
+        rows = {row["kind"]: row for row in self.call("show", self.record)["resources"]}
+        branch, checkout = rows["branch"], rows["worktree"]
+        self.assertEqual(branch["allocation"]["worktree"], checkout["id"])
+        self.assertEqual(branch["allocation"]["ref"], branch["locator"])
+        self.assertTrue(branch["allocation"]["creation"])
+        self.status = 3
+        self.assertEqual(self.live(branch["id"]), "ours")
+        self.git("switch", "-q", "--detach", cwd=checkout["locator"])
+        self.git("branch", "-D", "topic")
+        self.git("switch", "-q", "-c", "topic", cwd=checkout["locator"])
+        self.assertEqual(self.live(branch["id"]), "unproven")
 
     def test_an_interrupted_write_changes_nothing(self):
         self.start()
@@ -426,6 +526,20 @@ class Records(Delivery):
         self.status = 0
         self.assertEqual(self.live(name), "present")
 
+    def test_a_moved_checkout_keeps_its_removal_pending(self):
+        self.start()
+        made = self.worktree()
+        name = made["ids"]["worktree"]
+        self.call("removing", self.record, name, "--operation", "git worktree remove topic")
+        moved = self.root / "moved\ncheckout"
+        self.git("worktree", "move", made["path"], str(moved))
+        rows = self.call("reconcile", self.record, status=3)["resources"]
+        row = next(r for r in rows if r["id"] == name)
+        self.assertEqual((row["state"], row["live"]), ("pending removal", "moved"))
+        self.assertIn(str(moved), row["note"])
+        self.refused("still registered", "settle", self.record, name, "removed", "--evidence", "old path absent")
+        self.assertEqual(self.git("rev-parse", "HEAD", cwd=moved), self.base)
+
     def test_adopted_and_uncertain_resources_are_never_removed(self):
         self.start()
         self.git("branch", "theirs")
@@ -442,9 +556,45 @@ class Records(Delivery):
         self.start()
         name = self.plan("service", "postgres://localhost/eval-123")["id"]
         self.refused("instance ID", "confirm", self.record, name, "--evidence", "x")
+        self.refused("non-sensitive", "confirm", self.record, name, "--identity", "password=abc", "--evidence", "x")
         self.call("confirm", self.record, name, "--identity", "eval-123", "--evidence", "create output")
         self.status = 3
         self.assertEqual(self.live(name), "unknown")
+        self.call("removing", self.record, name, "--operation", "stop")
+
+    def test_a_service_retry_must_match_the_original_instance(self):
+        self.start()
+        name = self.plan("service", "database")["id"]
+        confirm = ("confirm", self.record, name, "--evidence", "receipt", "--identity")
+        self.call(*confirm, "db-A")
+        self.assertTrue(self.call(*confirm, "db-A")["repeated"])
+        self.refused("different identities", *confirm, "db-B")
+        row = self.call("show", self.record)["resources"][0]
+        self.assertEqual(row["identity"], {"instance": "db-A"})
+        self.assertIn("different identities", row["conflict"])
+        self.refused("different identities", "removing", self.record, name, "--operation", "stop")
+        self.refused("different identities", "settle", self.record, name, "removed", "--evidence", "x")
+
+    def test_simultaneous_service_receipts_preserve_the_conflict(self):
+        self.start()
+        name = self.plan("service", "database")["id"]
+        gate, save = Barrier(2), delivery.Record.add
+
+        def together(record, *args, **kwargs):
+            gate.wait(timeout=10)  # Both callers have read the pending state.
+            save(record, *args, **kwargs)
+
+        def confirm(instance):
+            given = ("confirm", self.record, name, "--evidence", "receipt", "--identity", instance)
+            return delivery.main(["--repo", str(self.repo), *map(str, given)])
+
+        with patch.object(delivery.Record, "add", together), patch("builtins.print"), ThreadPoolExecutor(2) as pool:
+            self.assertIn(1, list(pool.map(confirm, ("db-A", "db-B"))))
+        events = delivery.Record(self.record).events()[0]
+        self.assertEqual({e["identity"]["instance"] for e in events if e["change"] == "created"}, {"db-A", "db-B"})
+        row = self.call("reconcile", self.record, status=3)["resources"][0]
+        self.assertIn("different identities", row["note"])
+        self.refused("different identities", "removing", self.record, name, "--operation", "stop")
 
     def test_another_release_is_refused(self):
         about = json.loads((self.start() / "about.json").read_text())
