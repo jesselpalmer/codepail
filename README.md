@@ -31,20 +31,20 @@ Choose the skill that matches your goal. Each one works directly in a chat with 
 | Start with | Example | Also installs |
 | --- | --- | --- |
 | [`start-task`](skills/start-task/SKILL.md) | `start-task Prepare a branch and worktree for the editor fix.` | Nothing |
-| [`do-the-things`](skills/do-the-things/SKILL.md) | `do-the-things Move us toward the MVP. Start at most three items.` | `reconcile`, `triage`, `coordinate`, `deliver`, `panel`, `prune`, `wrap`, `backlog`, `design`, `coverage`, `ci` |
+| [`do-the-things`](skills/do-the-things/SKILL.md) | `do-the-things Move us toward the MVP. Start at most three items.` | `reconcile`, `triage`, `coordinate`, `deliver`, `panel`, `prune`, `test-drive`, `wrap`, `backlog`, `design`, `coverage`, `ci` |
 | [`backlog`](skills/backlog/SKILL.md) | `backlog Turn the beta checklist into proposed issues and a launch tracker.` | `reconcile` |
 | [`triage`](skills/triage/SKILL.md) | `triage Pick the next three issues for the MVP.` | Nothing |
 | [`reconcile`](skills/reconcile/SKILL.md) | `reconcile Compare the roadmap and open issues with main.` | Nothing |
 | [`design`](skills/design/SKILL.md) | `design Propose a simpler checkout and review it before implementation.` | `panel` |
 | [`ready`](skills/ready/SKILL.md) | `ready Is onboarding ready for a public beta?` | Nothing |
 | [`panel`](skills/panel/SKILL.md) | `panel Review this design for usability, accessibility, and implementation risk.` | Nothing |
-| [`deliver`](skills/deliver/SKILL.md) | `deliver Fix issue #42 and leave the PR open.` | `panel`, `prune` |
-| [`coordinate`](skills/coordinate/SKILL.md) | `coordinate Finish onboarding locally, up to two changes.` | `panel`, `prune`, `deliver` |
-| [`coverage`](skills/coverage/SKILL.md) | `coverage Find gaps in checkout retries and add regression tests.` | `triage`, `panel`, `prune`, `deliver`, `coordinate`, `ci`, `wrap` |
+| [`deliver`](skills/deliver/SKILL.md) | `deliver Fix issue #42 and leave the PR open.` | `panel`, `prune`, `test-drive` |
+| [`coordinate`](skills/coordinate/SKILL.md) | `coordinate Finish onboarding locally, up to two changes.` | `panel`, `prune`, `test-drive`, `deliver` |
+| [`coverage`](skills/coverage/SKILL.md) | `coverage Find gaps in checkout retries and add regression tests.` | `triage`, `panel`, `prune`, `test-drive`, `deliver`, `coordinate`, `ci`, `wrap` |
 | [`test-drive`](skills/test-drive/SKILL.md) | `test-drive Run the checkout change and try to break it.` | Nothing |
-| [`ci`](skills/ci/SKILL.md) | `ci Diagnose the failures on PR #42.` | `panel`, `prune`, `deliver`, `coordinate` |
-| [`deps`](skills/deps/SKILL.md) | `deps audit only` | `panel`, `prune`, `deliver`, `coordinate` |
-| [`release`](skills/release/SKILL.md) | `release Plan the next release and draft the notes.` | `panel`, `prune`, `deliver` |
+| [`ci`](skills/ci/SKILL.md) | `ci Diagnose the failures on PR #42.` | `panel`, `prune`, `test-drive`, `deliver`, `coordinate` |
+| [`deps`](skills/deps/SKILL.md) | `deps audit only` | `panel`, `prune`, `test-drive`, `deliver`, `coordinate` |
+| [`release`](skills/release/SKILL.md) | `release Plan the next release and draft the notes.` | `panel`, `prune`, `test-drive`, `deliver` |
 | [`retro`](skills/retro/SKILL.md) | `retro` | Nothing |
 | [`wrap`](skills/wrap/SKILL.md) | `wrap Summarize this session and tell me where to resume.` | `prune` |
 | [`prune`](skills/prune/SKILL.md) | `prune Show which branches and worktrees I can remove.` | Nothing |
@@ -186,7 +186,7 @@ npx skills add jesselpalmer/codepail -g --skill '*'
 
 By default the skills CLI keeps one copy of each skill in `~/.agents/skills` and links it into the folders of the agents you pick, such as `~/.claude/skills` for Claude Code. It asks which agents to install for; to name them instead, add `-a` followed by the agents, such as `-a opencode`. Use `-p` instead of `-g` to install into the current project. Update the copies with `npx skills update -g`, because they don't change when this repository does.
 
-The skills CLI doesn't know which skills need others. Install every skill, or name each one listed under **Also installs** at the top, for example `npx skills add jesselpalmer/codepail -g --skill deliver --skill panel --skill prune`. To remove skills, name them, as in `npx skills remove -g deliver panel prune`. It won't warn you when another installed skill still needs one you remove.
+The skills CLI doesn't know which skills need others. Install every skill, or name each one listed under **Also installs** at the top, for example `npx skills add jesselpalmer/codepail -g --skill deliver --skill panel --skill prune --skill test-drive`. To remove skills, name them, as in `npx skills remove -g deliver panel prune test-drive`. It won't warn you when another installed skill still needs one you remove.
 
 Use one install method per skills folder, and in Claude Code, don't combine the skills CLI or the installer with [the plugin](#install-as-a-claude-code-plugin). The skills CLI replaces an entry that has the same name, including a link the installer made, and lists it under "overwrites" in its summary. The installer won't replace an entry the skills CLI made. It lists each one and stops without changing anything. If a skills folder is itself a link to a checkout's `skills` folder, remove that link before you use the skills CLI, for example with `rm ~/.claude/skills` without `-r` or a trailing slash. Otherwise the skills CLI writes its entries into the checkout, replacing the checkout's own skill folders. To switch from the skills CLI to the installer, first remove the skills by name with `npx skills remove -g`, as above. The skills CLI sends anonymous usage data; to turn that off, put `DISABLE_TELEMETRY=1` before `npx`.
 
@@ -223,7 +223,7 @@ The installer always links into the shared `~/.agents/skills` folder. It also li
 
 The installer lists each folder it will use and marks the detected ones. If you installed Claude Code after running the installer, or the folders it printed don't include `~/.claude/skills`, rerun it with `python3 install.py --agent claude`. Rerunning is safe: links already in place are left as they are, and the installer changes nothing if it finds a conflicting entry. If it cannot read an agent's settings folder, it skips that agent's skills folder and says so. Use `--agent all` to link into the Claude Code and Antigravity IDE folders even when neither was detected. Use `--no-detect` to skip detected folders and link only into the shared folder and the ones you name. You can repeat `--agent` and `--into`.
 
-Omit skill names to install every skill. To select a subset, add skill names to the command. For example, `python3 install.py deliver` installs `deliver` with `panel` and `prune`. You can give multiple names or preview with `python3 install.py --dry-run coordinate`. The installer works from any directory when invoked by path.
+Omit skill names to install every skill. To select a subset, add skill names to the command. For example, `python3 install.py deliver` installs `deliver` with `panel`, `prune` and `test-drive`. You can give multiple names or preview with `python3 install.py --dry-run coordinate`. The installer works from any directory when invoked by path.
 
 Before adding any link, it checks that the selected skills' files are present in this checkout and share one workflow version. It also checks every folder for conflicting entries, folders it cannot write to, and folders placed inside one another or inside this checkout's `skills` folder. Matching links are reused, and a skills folder that is, or links to, this checkout's `skills` folder counts as installed. It never replaces an existing folder or different link, and it lists every conflicting entry it finds. If a write fails midway, earlier links remain and you can rerun after resolving the error.
 
@@ -332,7 +332,7 @@ When the same run edits after your process's final pass and the edit changes beh
 
 ### One change or a queue
 
-Implementation runs require automated coverage and evidence that the change works. Expect the test commands, results, and an observed outcome for each requirement. For UI changes you also get screenshots or video of the running change. Missing required proof blocks delivery, including local completion.
+Implementation runs require automated coverage and evidence that the change works. Expect the test commands, results, and an observed outcome for each requirement. For UI changes you also get screenshots or video of the running change. Missing required proof blocks delivery, including local completion. When a change affects what the product does, `deliver` also runs [`test-drive`](#test-drive) on it before the review. It repairs the faults this finds when the task allows edits, and reports anything it couldn't try. Changes only to tests or internal docs skip this step.
 
 With `deliver`, the lead implements one task and stops after its result. With `coordinate`, the lead schedules up to five simultaneous helpers by default, subject to runtime limits. Workers, fixers, and reviewers share those slots. The coordinator advances other items while one waits for CI. It keeps the original deadline and item limits on resume and reports how far the combined changes meet your goal.
 

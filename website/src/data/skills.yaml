@@ -684,7 +684,7 @@ skills:
     - skill: prune
       basis: editorial
   deliver:
-    reviewed: '44e725d32860'
+    reviewed: 'c3a9dc764c69'
     job: build
     line: 'Take one change through tests, independent review and a PR.'
     reach: publishes
@@ -775,7 +775,7 @@ skills:
         quote: A review-only request ends with a report and permits no implementation or remote writes.
         source: skills/deliver/SKILL.md
     needs:
-    - The panel and prune skills from the same installation, which the installer adds. If the review protocol is missing or incompatible, delivery is held.
+    - The panel, prune and test-drive skills from the same installation, which the installer adds. If the review protocol is missing or incompatible, delivery is held. If test-drive is missing or incompatible, delivery continues and the report says so.
     - A Git repository and Git worktrees. New work gets a unique branch and a dedicated worktree.
     - 'For remote delivery: access to the repository host. Repository rules, protections and required approvals still apply.'
     - A restricted, disposable environment for running untrusted code. If required checks cannot run safely, the item is held.
@@ -819,7 +819,7 @@ skills:
     - skill: prune
       basis: prerequisite
   coordinate:
-    reviewed: 'b0154c502e74'
+    reviewed: '091745dc6fb3'
     job: build
     line: 'Run several changes in parallel, each one reviewed.'
     reach: publishes
@@ -913,7 +913,7 @@ skills:
         source: skills/coordinate/SKILL.md
     needs:
     - A goal or a backlog. No ticket is required.
-    - The deliver, panel and prune skills from the same installation, which the installer adds. If the chain is incomplete or incompatible, delivery pauses.
+    - The deliver, panel and prune skills from the same installation, which the installer adds. If the chain is incomplete or incompatible, delivery pauses. It also adds test-drive, which each item continues without if it is missing or incompatible.
     - An agent that can start subagents. Without them the lead implements ready items one at a time, and each item stops before any stage that needs a clean review, unless the project's own review process supplies independent reviewers before the change is pushed.
     - 'For remote delivery: access to the repository host. Deliver''s preflight runs early for the whole queue.'
     needsEvidence:
@@ -1385,6 +1385,8 @@ skills:
         BROKEN: The change fails its promise or damages something else.
         UNVERIFIED: The product did not start, or an essential part of the promise could not be exercised.
     related:
+    - skill: deliver
+      basis: installs this skill
     - skill: coverage
       basis: editorial
     - skill: panel

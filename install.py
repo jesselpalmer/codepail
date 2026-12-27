@@ -24,7 +24,7 @@ REQUIRES = {
     "start-task": (),
     "panel": (),
     "prune": (),
-    "deliver": ("panel", "prune"),
+    "deliver": ("panel", "prune", "test-drive"),
     "coordinate": ("deliver",),
     "deps": ("coordinate",),
     "triage": (),

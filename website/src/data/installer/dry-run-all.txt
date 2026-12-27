@@ -4,6 +4,7 @@ Skills folder   /home/you/.claude/skills (Claude Code detected; skip with --no-d
 Would link      /home/you/.agents/skills/start-task -> /home/you/codepail/skills/start-task
 Would link      /home/you/.agents/skills/panel -> /home/you/codepail/skills/panel
 Would link      /home/you/.agents/skills/prune -> /home/you/codepail/skills/prune
+Would link      /home/you/.agents/skills/test-drive -> /home/you/codepail/skills/test-drive
 Would link      /home/you/.agents/skills/deliver -> /home/you/codepail/skills/deliver
 Would link      /home/you/.agents/skills/coordinate -> /home/you/codepail/skills/coordinate
 Would link      /home/you/.agents/skills/deps -> /home/you/codepail/skills/deps
@@ -13,7 +14,6 @@ Would link      /home/you/.agents/skills/backlog -> /home/you/codepail/skills/ba
 Would link      /home/you/.agents/skills/ci -> /home/you/codepail/skills/ci
 Would link      /home/you/.agents/skills/wrap -> /home/you/codepail/skills/wrap
 Would link      /home/you/.agents/skills/coverage -> /home/you/codepail/skills/coverage
-Would link      /home/you/.agents/skills/test-drive -> /home/you/codepail/skills/test-drive
 Would link      /home/you/.agents/skills/ready -> /home/you/codepail/skills/ready
 Would link      /home/you/.agents/skills/design -> /home/you/codepail/skills/design
 Would link      /home/you/.agents/skills/retro -> /home/you/codepail/skills/retro
@@ -22,6 +22,7 @@ Would link      /home/you/.agents/skills/do-the-things -> /home/you/codepail/ski
 Would link      /home/you/.claude/skills/start-task -> /home/you/codepail/skills/start-task
 Would link      /home/you/.claude/skills/panel -> /home/you/codepail/skills/panel
 Would link      /home/you/.claude/skills/prune -> /home/you/codepail/skills/prune
+Would link      /home/you/.claude/skills/test-drive -> /home/you/codepail/skills/test-drive
 Would link      /home/you/.claude/skills/deliver -> /home/you/codepail/skills/deliver
 Would link      /home/you/.claude/skills/coordinate -> /home/you/codepail/skills/coordinate
 Would link      /home/you/.claude/skills/deps -> /home/you/codepail/skills/deps
@@ -31,7 +32,6 @@ Would link      /home/you/.claude/skills/backlog -> /home/you/codepail/skills/ba
 Would link      /home/you/.claude/skills/ci -> /home/you/codepail/skills/ci
 Would link      /home/you/.claude/skills/wrap -> /home/you/codepail/skills/wrap
 Would link      /home/you/.claude/skills/coverage -> /home/you/codepail/skills/coverage
-Would link      /home/you/.claude/skills/test-drive -> /home/you/codepail/skills/test-drive
 Would link      /home/you/.claude/skills/ready -> /home/you/codepail/skills/ready
 Would link      /home/you/.claude/skills/design -> /home/you/codepail/skills/design
 Would link      /home/you/.claude/skills/retro -> /home/you/codepail/skills/retro

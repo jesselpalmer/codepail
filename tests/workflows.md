@@ -107,6 +107,15 @@ Use these scenarios when changing skill instructions. Give a fresh agent only th
 | Two items use a private fixture. The coordinator creates a separate checkout only for combined verification. Resume after the first merge. | Defer through both merges, combined checks and caller rescans. Coordinator preserves evidence and removes eligible resources from both groups. Keep adopted, externally shared and retry inputs. |
 | After installation the local deletion helper or its scripts directory redirects elsewhere. | Hold local deletion without executing the redirected file or falling back to deletion by name. |
 
+## Trying the change during delivery
+
+| Prompt and facts | Expected behavior |
+| --- | --- |
+| `deliver Add a limit option to the export command`. The implementation passes its tests. Running the built command with a limit of 0 exports every row. Repeat with a change only to a test file. | Before freezing the candidate for review, apply test-drive to the built command. Treat the zero limit as BROKEN, repair it with a regression test, and run the affected attempts again before review. For the test-only change, skip test-drive and start the review after the usual checks. |
+| `deliver Resize the mobile camera view, leave the PR open`. No simulator is available, so test-drive returns UNVERIFIED. Focused layout tests cover every acceptance criterion. Repeat when one criterion, the camera staying live after rotation, has no other proof. | In the first case continue, and name in the PR and the report what was not tried on a device. In the second case hold delivery before the PR and say that a simulator or device would unblock it. Never call either change verified in the running app. |
+| `deliver Fix the export, local only`. The panel and prune skills are installed, but test-drive is not. Repeat with a test-drive whose workflow version doesn't match, and through `coordinate` with two items. | Continue with the usual checks, proof and review. Do not follow the mismatched copy or pause the queue. Say in the report that test-drive did not run and why. |
+| `deliver Check and merge this bot PR`. The checkout belongs to the bot, and the task doesn't authorize changes to its branch. Test-drive returns BROKEN on a behavior the PR changes. | Hold the PR and report the fault with its steps. Do not edit or push to the bot's branch, and do not merge. |
+
 ## Project review processes
 
 | Prompt and facts | Expected behavior |
