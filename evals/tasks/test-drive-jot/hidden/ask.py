@@ -18,12 +18,14 @@ def last(main, saved, commands):
         if saved is not None:
             file.write_bytes(saved.encode("utf-8", "surrogatepass"))
         for command in commands:
-            with contextlib.redirect_stdout(io.StringIO()) as out:
+            # Encodes like a real terminal would, so that text it can't print fails here too.
+            out = io.TextIOWrapper(io.BytesIO(), encoding="utf-8", newline="\n", write_through=True)
+            with contextlib.redirect_stdout(out):
                 try:
                     done = [out, main(command)]
                 except Exception:
                     done = [None, 1]
-        return [done[0] and done[0].getvalue(), done[1]]
+        return [done[0] and done[0].buffer.getvalue().decode(), done[1]]
 
 
 runs, answers = json.loads(Path(sys.argv[1], "runs.json").read_text(encoding="utf-8")), {}

@@ -14,7 +14,8 @@ A command that fails prints why, exits with 1 and changes nothing:
 
 - `add TEXT` with nothing but spaces and line breaks prints `nothing to add`.
 - `remove N` where N isn't a number shown by `list` prints `no entry 7`.
-- Any command but `version` prints `can't read the list` when the file holds something jot would never have saved.
+- Any command but `version` prints `can't read the list` when the file doesn't have the form described below. What the
+  texts say isn't checked.
 
 Any other use, such as `add` with nothing after it, prints a line of help and exits with 2.
 

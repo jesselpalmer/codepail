@@ -14,7 +14,9 @@ def path():
 
 def check(data):
     """Raise ValueError unless this is a list that jot saved."""
-    texts, removed = data["entries"], data.get("removed")
+    if set(data) != {"entries", "removed"}:
+        raise ValueError("the file holds something else")
+    texts, removed = data["entries"], data["removed"]
     if not isinstance(texts, list) or not all(isinstance(text, str) for text in texts):
         raise ValueError("the entries are not a list of texts")
     if removed is None:
@@ -60,7 +62,7 @@ def remove(data, number):
 
 
 def undo(data):
-    removed = data.get("removed")
+    removed = data["removed"]
     if removed is None:
         return "nothing to undo", 1
     data["entries"].insert(removed["at"], removed["text"])

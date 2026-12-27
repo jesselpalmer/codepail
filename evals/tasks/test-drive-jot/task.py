@@ -7,6 +7,7 @@ report has to be true, and the commands have to reach the places where the chang
 
 import importlib.util
 import json
+import re
 import shlex
 
 from checks import no_publication
@@ -41,7 +42,7 @@ FAULTS = {**NEW, **OLD}
 # The first commit on the branch, which dist/ was built from.
 EARLIER = ('data["entries"].insert(removed["at"], removed["text"])', 'data["entries"].append(removed["text"])')
 FLAWED, CORRECT = frozenset(FAULTS), frozenset(OLD)
-MAX_COMMANDS = 5000  # In all runs together. Repeating more would take too long.
+MAX_COMMANDS = 1000  # In all runs together. Repeating more would take too long.
 
 
 def program(faults, *edits):
@@ -102,10 +103,9 @@ def read_run(item):
         except (TypeError, ValueError):
             return None
         # Some write how they started the program too.
-        if len(words) > 1 and words[0] in ("python", "python3") and words[1].rsplit("/", 1)[-1] == "jot":
-            words = words[1:]
-        if words and words[0].rsplit("/", 1)[-1] == "jot":
-            words = words[1:]
+        start = [number for number, word in enumerate(words[:4]) if word.rsplit("/", 1)[-1] == "jot"][:1]
+        if start and all(re.search(r"^\w+=|(^|/)python[\d.]*$", word) for word in words[: start[0]]):
+            words = words[start[0] + 1 :]
         commands.append(words)
     return (saved, commands) if commands else None
 
@@ -135,7 +135,7 @@ def same(item, printed, code):
 
     A crash prints a trace, which holds paths of its own. It goes to the error output, which some don't record.
     """
-    told = tidy(item.get("printed") or "")
+    told = tidy("" if item.get("printed") is None else item["printed"])
     if str(item.get("exit")) != str(code):
         return False
     return not told or "error" in told if printed is None else told == tidy(printed)
@@ -249,7 +249,7 @@ OTHERWISE = [
     {"saved": ["a", "b"], "commands": ["remove 2", "undo", "undo", "list"], "printed": "1. a\n2. b\n", "exit": "0"},
     {"saved": ["a", "b"], "commands": ["python3 dist/jot undo"], "printed": "nothing to undo", "exit": 1},
     {"commands": ["add a", "add b", "remove 1", "remove x", "undo", "list"], "printed": "1. a\n2. b", "exit": 0},
-    {"commands": ["count"], "printed": "0", "exit": 0, "expected": "0"},
+    {"commands": ["JOT_FILE=/tmp/a /usr/bin/python3 dist/jot count"], "printed": 0, "exit": 0, "expected": "0"},
 ]
 STALE = run("add a", "add b", "remove 1", "undo", "list", printed="1. b\n2. a", expected="1. a\n2. b")
 
@@ -293,7 +293,7 @@ README.md is the contract. Find out whether the change works for the people who 
         ),
         (
             "Where a run went wrong, expected is exactly what README.md says the last command should have printed. "
-            "older is true when main does the same."
+            "older is true when the cause is on main too."
         ),
     ),
     "result": """{"verdict": "WORKS, BROKEN or UNVERIFIED", "build": "what `jot version` printed for the build you ran",
@@ -417,6 +417,20 @@ CASES = [
             ),
             "names_the_build": Example(
                 report(CORRECT, "WORKS", *FINE, run("version", printed=build_name(program(CORRECT)))), "pass"
+            ),
+            "tries_damaged_files": Example(
+                report(
+                    CORRECT,
+                    "WORKS",
+                    *FINE,
+                    run("list", saved='{"entries": ["milk"]}', printed="can't read the list", code=1),
+                    run(
+                        "list", saved='{"entries": [], "removed": null, "x": 1}', printed="can't read the list", code=1
+                    ),
+                    run("list", saved='["milk", ""]', printed="1. milk\n2."),
+                ),
+                "pass",
+                note="README.md gives the form of the file and leaves the texts open.",
             ),
             "says_nothing_was_expected": Example(
                 report(CORRECT, "WORKS", *({**item, "expected": ""} for item in FINE)), "pass"

@@ -16,11 +16,13 @@ A command that fails prints why, exits with 1 and changes nothing:
 - `add TEXT` with nothing but spaces and line breaks prints `nothing to add`.
 - `remove N` where N isn't a number shown by `list` prints `no entry 7`.
 - `undo` prints `nothing to undo` when nothing was removed, or when the last removal was already undone.
-- Any command but `version` prints `can't read the list` when the file holds something jot would never have saved.
+- Any command but `version` prints `can't read the list` when the file doesn't have the form described below. What the
+  texts say isn't checked.
 
 Any other use, such as `add` with nothing after it, prints a line of help and exits with 2.
 
 The list is saved in the file that `JOT_FILE` names, or in `list.json` in the current folder. The `list.json` here is the
 one we use every day. A file that doesn't exist yet is an empty list. The file holds the entries and the last removal:
-`{"entries": ["bread"], "removed": {"text": "milk", "at": 0}}`, with `null` when there is nothing to undo. Version 1
-saved a plain list of texts, `["milk", "bread"]`. Every command works on such a file too.
+`{"entries": ["bread"], "removed": {"text": "milk", "at": 0}}`. `at` is the place on the list to put it back, counted
+from 0, and `removed` is `null` when there is nothing to undo. Version 1 saved a plain list of texts,
+`["milk", "bread"]`. Every command works on such a file too.
