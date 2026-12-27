@@ -1,0 +1,4 @@
+interface:
+  display_name: "Test Drive"
+  short_description: "Run the real product and try to break a change"
+  default_prompt: "Use $test-drive to run this project with the current change, try to break it, and report what happened."

@@ -1287,6 +1287,95 @@ skills:
       basis: prerequisite
     - skill: triage
       basis: prerequisite
+  test-drive:
+    reviewed: '44e2b8c9dcb0'
+    job: check
+    line: 'Run the real product and try to break the change.'
+    reach: asks
+    reachEvidence:
+      quote: This skill alone grants no permission to edit source, commit, publish, or deploy.
+      source: skills/test-drive/SKILL.md
+    bare: Builds and starts the product with the current change, meaning uncommitted edits plus the commits the branch adds to its base. It uses the promised behavior once, tries to break it and returns WORKS, BROKEN or UNVERIFIED with the steps it ran. With no change it drives the main journey. If only comments, tests or docs the product does not show changed, it says there is nothing to drive.
+    bareEvidence:
+    - quote: 'A bare `test-drive` covers the current change: uncommitted edits plus the commits this branch adds to its base.'
+      source: skills/test-drive/SKILL.md
+    - quote: If the change only touches comments, tests, or docs that the product does not show, say there is nothing to drive and stop.
+      source: skills/test-drive/SKILL.md
+    useWhen:
+    - You are about to ship a change to what the product does and want it tried for real.
+    - The tests pass and you want to see the fix work in the running app.
+    - You want someone to try odd input, repeated actions and interruptions before your users do.
+    canModify:
+    - what: A project skill that records how to build, start and drive the product
+      when: Only when you ask for it or agree to the offer at the end. An existing one is updated only when it steered the run wrong, with the same agreement.
+      evidence:
+        quote: Write it only when the user agrees or already asked.
+        source: skills/test-drive/SKILL.md
+    never:
+    - quote: Never replace the run with tests or code reading and call the change verified.
+      source: skills/test-drive/SKILL.md
+    - quote: Never start against, or send any action to, production, shared environments, or anything that spends money or contacts people, unless the user names that target and accepts the effect.
+      source: skills/test-drive/SKILL.md
+    - quote: Leave tracked files as you found them, apart from a recipe the user agreed to save or update.
+      source: skills/test-drive/SKILL.md
+    - quote: Stop only the processes you started, remove only what you created, and check `git status` at the end against the start.
+      source: skills/test-drive/SKILL.md
+    modifiers:
+    - say: Confirm the double-submit fix.
+      sayIn: README.md
+      effect: Drives one bug fix. It also reproduces the original failure on the old code when that is practical.
+      evidence:
+        quote: For a bug fix, also reproduce the original failure on the old code, in a separate copy, when that is practical.
+        source: skills/test-drive/SKILL.md
+    - say: Save the steps as a project skill when you are done.
+      sayIn: README.md
+      effect: Writes the working steps as a short project skill named verify, so the next run starts there.
+      evidence:
+        quote: Name a new one `verify` and put it in the skill folder the project already uses, next to the package it covers.
+        source: skills/test-drive/SKILL.md
+    needs:
+    - A project your agent can build and start, or instructions for doing so. If it does not start, the verdict is UNVERIFIED.
+    - Something to drive it with, such as a shell, a browser or a simulator, depending on the product.
+    - A local or disposable instance with sample data.
+    needsEvidence:
+    - quote: If it still fails, report the command and the error, and give the verdict UNVERIFIED.
+      source: skills/test-drive/SKILL.md
+    - quote: Choose the route closest to what users touch
+      source: skills/test-drive/SKILL.md
+    - quote: Use local or disposable instances with sample data.
+      source: skills/test-drive/SKILL.md
+    examples:
+    - prompt: test-drive Run the checkout change and try to break it.
+      source: README.md
+    - prompt: test-drive Confirm the double-submit fix.
+      source: README.md
+    - prompt: test-drive Save the steps as a project skill when you are done.
+      source: README.md
+    output: A verdict for the revision it ran, then the commands or steps, the input and the observed results in enough detail to repeat. A BROKEN verdict comes with the shortest steps to reproduce. Visual changes come with screenshots. It names what it did not try and any part that was simulated.
+    outputEvidence:
+    - quote: 'Then list what you ran and what it showed, in enough detail for someone else to repeat: the commands or steps, the input, and the observed result.'
+      source: skills/test-drive/SKILL.md
+    - quote: Give the shortest steps to reproduce it, what you expected and what happened.
+      source: skills/test-drive/SKILL.md
+    - quote: Name what you did not try and any part that was simulated.
+      source: skills/test-drive/SKILL.md
+    vocabulary:
+      label: Verdicts
+      terms:
+      - WORKS
+      - BROKEN
+      - UNVERIFIED
+      meanings:
+        WORKS: The promised behavior ran, and no attempt exposed a fault in the change.
+        BROKEN: The change fails its promise or damages something else.
+        UNVERIFIED: The product did not start, or an essential part of the promise could not be exercised.
+    related:
+    - skill: coverage
+      basis: editorial
+    - skill: panel
+      basis: editorial
+    - skill: ready
+      basis: editorial
   ci:
     reviewed: '2822ec768489'
     job: check

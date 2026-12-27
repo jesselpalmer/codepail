@@ -74,6 +74,11 @@
     {"skill": "start-task", "query": "add a unit test for the slugify helper. other sessions are working in this checkout too"},
     {"skill": "start-task", "query": "Resume the work on the auth-refresh branch in its worktree from yesterday"},
 
+    {"skill": "test-drive", "query": "I just changed how the CLI handles --output. Actually run it and try to break it before I ship"},
+    {"skill": "test-drive", "query": "open the app in a browser and make sure the new signup form really works, double clicks and page reloads included"},
+    {"skill": "test-drive", "query": "Can you confirm the timeout fix works against the running service? The unit tests pass but I don't trust them."},
+    {"skill": "test-drive", "query": "Poke at the import feature on this branch with weird files and tell me what falls over. Don't fix anything."},
+
     {"skill": "triage", "query": "Rank our open issues against the goal of reducing churn and tell me what to do first"},
     {"skill": "triage", "query": "pick one ticket we can finish for Friday's demo"},
     {"skill": "triage", "query": "Group the duplicate bug reports, flag what's blocked on a decision, and propose what can run in parallel. Read-only."},

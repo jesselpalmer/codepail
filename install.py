@@ -32,6 +32,7 @@ REQUIRES = {
     "backlog": ("reconcile",),
     "coverage": ("triage", "deliver", "coordinate", "panel", "ci", "wrap"),
     "ci": ("coordinate",),
+    "test-drive": (),
     "ready": (),
     "design": ("panel",),
     "retro": (),
