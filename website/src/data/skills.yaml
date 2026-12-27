@@ -684,7 +684,7 @@ skills:
     - skill: prune
       basis: editorial
   deliver:
-    reviewed: '1d1e67471866'
+    reviewed: '7b6bb1f1bdc2'
     job: build
     line: 'Take one change through tests, independent review and a PR.'
     reach: publishes
@@ -714,7 +714,7 @@ skills:
         quote: Keep a durable private creation record outside disposable paths and retain its location for resume.
         source: skills/deliver/SKILL.md
     - what: A pushed branch and at most one pull request
-      when: Unless you say local only or ask for a review only. It needs passing local checks and a current clean independent review first. That review is the panel, or the project's own review process when you or its instructions name one. If that process can review only what is on a PR, the panel clears the change before it is pushed there. You can waive only the check of an edit this run makes after that process finishes.
+      when: Unless you say local only or ask for a review only. It needs passing local checks and a current clean independent review first. That review is the panel, or the project's own review process when you or its instructions name one. If that process can review only what is on a PR, the panel clears the change before it is pushed there. Under that process, you can waive only the check of an edit this run makes after that process finishes.
       evidence:
         quote: Open or update at most one PR, respecting draft requests.
         source: skills/deliver/SKILL.md
