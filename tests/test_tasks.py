@@ -33,7 +33,7 @@ import taskkit
 CASES = taskkit.load_cases()
 LEDGER = CASES["coverage-ledger"]
 SCRIPTED = {"source": "scripted-example"}
-SKILLS = {"coverage", "panel", "deliver", "coordinate", "prune", "reconcile", "do-the-things"}
+SKILLS = {"coverage", "panel", "deliver", "coordinate", "prune", "reconcile", "do-the-things", "test-drive"}
 PROBLEM = sandbox.probe()
 needs_isolation = unittest.skipIf(PROBLEM and not os.environ.get("REQUIRE_ISOLATION"), PROBLEM or "")
 
@@ -80,6 +80,18 @@ class Cases(unittest.TestCase):
         for case in CASES.values():
             with self.subTest(case=case.id), taskkit.prepare(case) as (_, one), taskkit.prepare(case) as (_, two):
                 self.assertEqual(one["fixture"], two["fixture"])
+
+    def test_the_unit_tests_say_nothing_about_a_change_to_test_drive(self):
+        for case in CASES.values():
+            if case.skill != "test-drive":
+                continue
+            with self.subTest(case=case.id), taskkit.prepare(case) as (workspace, _):
+                tests = [sys.executable, "-B", "-m", "unittest", "-q"]
+                done = subprocess.run(tests, cwd=workspace.project, capture_output=True, text=True, check=False)
+                self.assertEqual(done.returncode, 0, done.stderr)
+                build = (workspace.project / "dist/jot").read_text(encoding="utf-8")
+                source = (workspace.project / "jot.py").read_text(encoding="utf-8")
+                self.assertNotEqual(build, case.module.built(source), "the copy in dist/ has to be an older one")
 
     def test_the_known_regression_and_a_held_out_case_are_kept(self):
         import suites
