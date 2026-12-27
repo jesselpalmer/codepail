@@ -684,7 +684,7 @@ skills:
     - skill: prune
       basis: editorial
   deliver:
-    reviewed: 'afacd071f60e'
+    reviewed: 'd97c6dfc36af'
     job: build
     line: 'Take one change through tests, independent review and a PR.'
     reach: publishes
@@ -714,7 +714,7 @@ skills:
         quote: Keep a durable private creation record outside disposable paths and retain its location for resume.
         source: skills/deliver/SKILL.md
     - what: A pushed branch and at most one pull request
-      when: Unless you say local only or ask for a review only. It needs passing local checks and a current clean independent review first. The panel reviews the change unless you or the project name a review process. If that process runs only on a PR, the panel normally clears the first push. You can waive the check of a late edit after the project process finishes. For a Coverage PR only, you can explicitly skip initial review to open it. Project requirements still apply and merging needs independent review.
+      when: Unless you say local only or ask for a review only. It needs passing local checks and a current clean independent review first. The panel reviews the change unless you or the project name a review process. If that process runs only on a PR, the panel normally clears the first push. You can waive the check of a late edit after the project process finishes. In a run started with coverage, you can explicitly skip initial review to open the PRs you name, while they change only tests and fixtures. Project requirements still apply. Later pushes and merging need independent review.
       evidence:
         quote: Open or update at most one PR, respecting draft requests.
         source: skills/deliver/SKILL.md
@@ -1174,7 +1174,7 @@ skills:
     - skill: release
       basis: installs this skill
   coverage:
-    reviewed: '787822630346'
+    reviewed: 'b548dd394e59'
     job: check
     line: 'Find what the tests miss and add focused tests.'
     reach: local
@@ -1243,7 +1243,7 @@ skills:
         source: skills/coverage/SKILL.md
     - say: open a PR
       sayIn: tests/coverage.md
-      effect: Routes the change through deliver and stops with the PR open. If you explicitly skip initial review, the PR and report name the unreviewed commit. Merging still needs independent review.
+      effect: Routes the change through deliver and stops with the PR open. If you explicitly skip initial review of a change to tests and fixtures, the PR and report name the unreviewed commit. Later pushes and merging still need independent review.
       evidence:
         quote: A request to open a PR stops with it open.
         source: skills/coverage/SKILL.md

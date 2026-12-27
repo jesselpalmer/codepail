@@ -341,7 +341,7 @@ Both use the same per-item checks. Publication requires local verification and c
 
 Use `ci` to investigate failing checks before deciding whether to fix code or retry a job. Diagnosis alone makes no remote changes. `ci Fix the failing tests` routes repairs through `coordinate` and keeps them local. Ask explicitly for a PR, merge, or rerun if needed.
 
-The [delivery helper](skills/deliver/SKILL.md#let-the-helper-keep-the-record) checks worktree registrations before allocating a branch. It disables hook files and holds automatic setup when it cannot rule out configured hooks. A moved checkout or conflicting service identity needs reconciliation. Check candidates by full branch refs. For diverging histories, compare the recorded merge commit, tree and ordered inputs with the revision actually tested.
+The [delivery helper](skills/deliver/SKILL.md#let-the-helper-keep-the-record) checks worktree registrations before allocating a branch. It disables hook files and holds automatic setup when the Git configuration, or a file it includes conditionally, sets a hook that would run then or a repository filter. A moved checkout or conflicting service identity needs reconciliation, and you can name a service ID that was a mistake. In a repository without branch reflogs, the lead must say how it knows that a branch is its own. Check candidates by full branch refs. For diverging histories, compare the recorded merge commit, tree and ordered inputs with the revision actually tested.
 
 Delivery checks start early, including during dependency audits on delivery runs. Informed merge instructions can cover the usual automatic deployment. Unexpected environments, manual deployments, releases and package publication need separate authority.
 
@@ -353,7 +353,7 @@ Run `coverage` to find high-risk gaps, add local tests, and verify which regress
 
 For larger requests, `coverage` can rank overlapping gaps with `triage`, diagnose failed checks with `ci`, and prepare a handoff with `wrap`. Ask for independent review to use `panel`. One delivery uses `deliver` and a queue uses `coordinate`. Internal routing keeps changes local unless you request publication.
 
-For a Coverage PR you can explicitly say “open the PR and skip the review” up front or after local work. The PR and final report name the unreviewed commit and state that no independent review ran. This [exception](skills/deliver/SKILL.md#opening-a-coverage-pr-without-review) preserves project requirements, other checks and outstanding findings. Further pushes, updates and merging need independent review.
+In a run you start with `coverage`, you can explicitly say “open the PR and skip the review” up front or after local work. It applies to each PR you name, including several from one coordinated run, while the change is limited to tests and fixtures. The PR and final report name the unreviewed commit and state that no independent review ran. This [exception](skills/deliver/SKILL.md#opening-a-coverage-pr-without-review) preserves project requirements, other checks and outstanding findings. Later pushes and merging need independent review. Edits to the PR description don't.
 
 ```text
 coverage Strengthen retry tests and have the panel skill review the result locally.
