@@ -1,5 +1,6 @@
 """Check the delivery record and revision helper on temporary repositories it owns."""
 
+import hashlib
 import json
 import os
 import shutil
@@ -559,6 +560,79 @@ class Records(Delivery):
         given = ("removing", self.record, ids["branch"], "--operation", "git branch -d")
         self.refused("Say how you know", *given)
         self.call(*given, "--evidence", "nobody else worked here")
+
+    def test_upkeep_of_the_reflog_keeps_a_branch_recognized(self):
+        self.start()
+        ids = self.worktree()["ids"]
+
+        def upkeep(verdict):
+            for command in (("gc", "-q"), ("reflog", "expire", "--all")):
+                self.git(*command)
+                self.assertEqual(self.live(ids["branch"]), verdict)
+
+        upkeep("unchanged")
+        self.commit("change", cwd=self.root / "topic", new="x")
+        upkeep("advanced")
+        self.call("confirm", self.record, ids["branch"], "--evidence", "my commit")
+        upkeep("unchanged")
+        self.git("commit", "-q", "--amend", "-m", "other", cwd=self.root / "topic")
+        upkeep("rewritten")
+        self.call("confirm", self.record, ids["branch"], "--evidence", "my amended commit")
+        self.assertEqual(self.live(ids["branch"]), "unchanged")
+
+    def test_a_reflog_without_its_first_entry_needs_evidence(self):
+        self.start()
+        ids = self.worktree()["ids"]
+        self.commit("change", cwd=self.root / "topic", new="x")
+        self.call("confirm", self.record, ids["branch"], "--evidence", "my commit")
+        self.git("commit", "-q", "--amend", "-m", "other", cwd=self.root / "topic")
+        self.git("reflog", "expire", "--expire=now", "--all")
+        confirm = ("confirm", self.record, ids["branch"])
+        for step in ("an empty log", "a log that starts later"):
+            with self.subTest(step):
+                self.status = 3
+                self.assertEqual(self.live(ids["branch"]), "unproven")
+                self.refused("unproven", "removing", self.record, ids["branch"], "--operation", "git branch -d")
+                self.refused("isn't proof", *confirm)
+                self.call(*confirm, "--evidence", "nobody else worked here")
+                self.status = 0
+                self.assertIn(self.live(ids["branch"]), ("used", "unchanged"))
+                self.git("commit", "-q", "--amend", "-m", step, cwd=self.root / "topic")
+
+    def test_a_record_from_an_earlier_helper_still_matches(self):
+        # A mark holds the first line and nothing else, as in the records that exist.
+        self.start()
+        name = self.worktree()["ids"]["branch"]
+        line = (self.repo / ".git/logs/refs/heads/topic").read_bytes().splitlines(keepends=True)[0]
+        for path in (self.record / "events").iterdir():
+            event = json.loads(path.read_text())
+            if event["resource"] == name and event["change"] == "created":
+                event["identity"]["born"] = hashlib.sha256(line).hexdigest()[:16]
+                path.write_text(json.dumps(event))
+        self.assertEqual(self.live(name), "unchanged")
+
+    def test_own_work_without_a_reflog_can_be_confirmed(self):
+        def bare():
+            self.git("clone", "-q", "--bare", str(self.repo), str(self.root / "bare.git"))
+            self.repo = self.root / "bare.git"
+            self.git("config", "core.logAllRefUpdates", "false")
+
+        for prepare in (bare, self.use_reftables):
+            with self.subTest(prepare.__name__):
+                self.status = 0
+                prepare()
+                self.start()
+                name = self.worktree(prepare.__name__)["ids"]["branch"]
+                for step in ((), ("--amend",)):
+                    self.git(
+                        "commit", "-q", "--allow-empty", *step, "-m", f"own {step}", cwd=self.root / prepare.__name__
+                    )
+                    self.status = 3
+                    self.assertEqual(self.live(name), "unproven")
+                    self.refused("isn't proof", "confirm", self.record, name)
+                    self.call("confirm", self.record, name, "--evidence", "my own commit")
+                    self.status = 0
+                    self.assertEqual(self.live(name), "used")
 
     def test_reftable_storage_never_passes_another_branch_off_as_ours(self):
         # The checkout survives a delete and recreation with the same name, base and reflog message.

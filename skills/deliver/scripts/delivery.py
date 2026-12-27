@@ -299,21 +299,27 @@ def live(kind, locator, cwd):
     return found
 
 
-def first_entry(ref, cwd):
-    """A mark of the first line in a branch's reflog. Deleting a branch deletes its reflog, so a later one differs."""
+def first_line(ref, cwd):
+    """The first line of a branch's reflog, or None without one, as in a reftable or most bare repositories."""
     try:
         with open(Path(repository(cwd)["common_dir"], "logs", ref), "rb") as log:
-            line = log.readline()
-            # Two identical creations can be stamped in the same second. Bind this entry to its file too.
-            info = os.fstat(log.fileno())
-            file = (info.st_dev, info.st_ino, getattr(info, "st_birthtime", None))
-            return hashlib.sha256(str(file).encode() + line).hexdigest()[:16] if line else None
+            return log.readline() or None
     except OSError:
         return None
 
 
-def worktree_token(path):
-    folder = git("rev-parse", "--absolute-git-dir", cwd=path, check=False) if os.path.isdir(path) else None
+def first_entry(ref, cwd):
+    """A mark of the first line in a branch's reflog. Deleting a branch deletes its reflog, so a later one differs.
+
+    The line holds the commit, committer, second and reason of the creation. A branch made again with all of those
+    the same can't be told apart. The file itself is no better mark, because `git gc` writes a new one.
+    """
+    line = first_line(ref, cwd)
+    return hashlib.sha256(line).hexdigest()[:16] if line else None
+
+
+def worktree_token(path, check=False):
+    folder = git("rev-parse", "--absolute-git-dir", cwd=path, check=check) if os.path.isdir(path) else None
     try:
         return Path(folder, TOKEN_FILE).read_text(encoding="utf-8").strip() if folder else None
     except OSError:
@@ -380,15 +386,17 @@ def compare(item, now, cwd):
     if item["kind"] != "branch" or change not in ("unchanged", "advanced"):
         return change
     kept_log = was.get("born") == now["born"]
-    # A reftable entry can be recreated verbatim in the same second. A token identifies the checkout
-    # but cannot distinguish two lifetimes of its branch. Request separate proof without a file identity.
+    # Without a reflog nothing tells two lifetimes of a branch apart. A token identifies only the checkout.
     proven = kept_log and now["born"]
     if change == "unchanged" and kept_log:
         return change if proven else "used"
     grew = git("merge-base", "--is-ancestor", was["oid"], now["oid"], cwd=cwd, check=False) is not None
     if proven:
         return change if grew else "rewritten"
-    return "unproven" if grew else "replaced"
+    # A missing log proves nothing, and expiry drops a log's oldest lines. Only another creation, which starts from
+    # no commit, shows that this is another branch.
+    created = re.match(rb"0+ ", first_line(item["locator"], cwd) or b"")
+    return "replaced" if created and not grew else "unproven"
 
 
 def full_path(value):
@@ -436,8 +444,8 @@ def assess(item, record, cwd):
         "unchanged": "matches its recorded identity",
         "advanced": "it has new commits or another branch since it was recorded, as after your own work",
         "rewritten": "it is the same branch with a rewritten history",
-        "unproven": "it contains the recorded commit, but it may be a new branch with the same name. If it is this "
-        "run's own, say how you know with confirm --evidence",
+        "unproven": "its reflog doesn't show whether it is the recorded branch or a new one with the same name. If it "
+        "is this run's own, say how you know with confirm --evidence",
         "used": "the same place, used since. Show that nobody replaced it before removing it",
         "replaced": "this is another resource with the same name. Keep it",
     }
