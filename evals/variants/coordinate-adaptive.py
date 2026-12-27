@@ -23,7 +23,7 @@ EDITS = [
     ),
     Replace(
         "coordinate/SKILL.md",
-        "Release finished agents and refill slots immediately.",
+        "Release each worker at handoff, including when the item moves to CI. Give its slot to the next eligible task immediately.",
         "Release finished agents and refill slots immediately. A worker whose candidate awaits its review isn't "
         "finished. Keep it unless its slot is needed for that review.",
     ),

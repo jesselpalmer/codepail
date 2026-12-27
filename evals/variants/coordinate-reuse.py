@@ -1,8 +1,7 @@
 # ruff: noqa: F821 - conditions.py supplies Replace and Move
 """Changes one thing: who repairs a candidate. Everything else about coordinate stays as it is.
 
-It says nothing about what the repairer is told, because the default doesn't either. Better instructions would
-otherwise pass for a better choice of worker.
+It preserves the default proof request. Better instructions would otherwise pass for a better choice of worker.
 """
 
 SKILL = "coordinate"
@@ -17,7 +16,7 @@ EDITS = [
     ),
     Replace(
         "coordinate/SKILL.md",
-        "Release finished agents and refill slots immediately.",
+        "Release each worker at handoff, including when the item moves to CI. Give its slot to the next eligible task immediately.",
         "Release finished agents and refill slots immediately. A worker whose candidate awaits its review isn't "
         "finished. Keep it unless its slot is needed for that review.",
     ),

@@ -336,6 +336,8 @@ Implementation runs require automated coverage and evidence that the change work
 
 With `deliver`, the lead implements one task and stops after its result. With `coordinate`, the lead schedules up to five simultaneous helpers by default, subject to runtime limits. Workers, fixers, and reviewers share those slots. The coordinator advances other items while one waits for CI. It keeps the original deadline and item limits on resume and reports how far the combined changes meet your goal.
 
+When fixes must ship together, `coordinate` assigns one owner to combine them and generate shared files. It checks each component independently and verifies the combined result. Both skills keep the base and candidate fixed during verification, record upstream changes, then check the current target before advancing. Ask for an immediate refresh to restart early.
+
 Both use the same per-item checks. Publication requires local verification and clean independent review, unless you waive the check of a late edit as described above. Repository permissions, protections, and required approvals still apply. You can ask to leave a PR open and still wait for CI. Merges need a way to protect the reviewed change and its integration with the target. Without that guarantee the lead holds the merge and flags any independent automation. After a merge, cleanup keeps worktrees with unfamiliar ignored files and branches that cannot be safely deleted at the reviewed revision.
 
 Use `ci` to investigate failing checks before deciding whether to fix code or retry a job. Diagnosis alone makes no remote changes. `ci Fix the failing tests` routes repairs through `coordinate` and keeps them local. Ask explicitly for a PR, merge, or rerun if needed.
