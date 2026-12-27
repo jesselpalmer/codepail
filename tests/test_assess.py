@@ -574,6 +574,7 @@ class Assessment(GitCase):
         script = (
             f"git diff main..{short}\ngit log main...{short}\ngit --no-pager show {short}:kept\n"
             f"git -C . show {short}:kept\ngit -C . --no-pager diff {short}..main\n"
+            f"echo `git show {short}`\n"
         )
         self.commit("read it", job=script, notes=f"main..{short} or main...{short}\ngit log -- {short}\n")
         self.assertIn(old, self.git("log", f"main...{short}"))
@@ -581,6 +582,7 @@ class Assessment(GitCase):
         found = self.assess("--branch", "refs/heads/topic")
         (row,) = found["named_commits"]
         self.assertEqual((row["commit"], row["path"], row["lines"]), (old, "job", [1, 2, 3, 4, 5]))
+        self.assertEqual(row["mentions"], 6)  # Only the first five line numbers are displayed.
         self.assertEqual(found["candidates"][0]["verdict"], "unknown")
 
     def test_a_local_tag_cannot_hide_a_short_id_in_another_clone(self):

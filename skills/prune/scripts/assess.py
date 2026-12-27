@@ -52,7 +52,7 @@ GIT_COMMAND = (
     r"(archive|cat-file|checkout|cherry-pick|describe|diff|fetch|log|ls-tree|merge-base|"
     r"reset|restore|rev-list|rev-parse|show|switch|worktree)[[:blank:]]+[^;&|#]*"
 )
-SHORT_ID = re.compile(r"""(?:[ \t'"]|\.\.)([0-9a-fA-F]{4,6})(?=$|[ \t'":^~)<>]|\.\.)""")
+SHORT_ID = re.compile(r"""(?:[ \t'"]|\.\.)([0-9a-fA-F]{4,6})(?=$|[ \t'":^~)<>`]|\.\.)""")
 
 
 class GitError(Exception):
