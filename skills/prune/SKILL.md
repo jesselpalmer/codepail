@@ -71,7 +71,7 @@ Then act on each verdict:
 
 `named_commits` lists possible readers of commits the removal would drop. Search the target and add `--search` for each other maintained branch. Apply rule 2 to each match. A mention in prose needs no hold. For a remote the helper counts no tags, because it can't see which ones are there.
 
-The helper looks for IDs of seven or more hex digits in text and four to six in common single-line commands such as `git -C . show ab1234:file` and `git --no-pager diff main..ab1234`. Short IDs must resolve uniquely here for local removals. For remote removals, another clone may lack a conflicting local tag or object, so check those matches too. Before removing the last ref, check other commands and options, variables, aliases, multiline or generated scripts, link targets, submodule entries and UTF-16 separately. Keep the ref if a possible reader remains unresolved.
+The helper looks for IDs of seven or more hex digits in text and four to six in common single-line commands such as `git -C . show ab1234:file` and `git --no-pager diff main..ab1234`. Check possible commit matches even when other objects share the prefix. For remote removals, another clone may lack a conflicting local tag, so check those matches too. Before removing the last ref, check other commands and options, variables, aliases, multiline or generated scripts, link targets, submodule entries and UTF-16 separately. Keep the ref if a possible reader remains unresolved.
 
 No verdict gives permission. Everything under `still_to_check` remains yours to verify. If the helper can't run, check the same facts with Git.
 

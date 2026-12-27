@@ -147,6 +147,13 @@ def fetched():
     return found
 
 
+def short_readers(objects, dropped, shadowed):
+    """A blob with the same prefix need not prevent Git from selecting a commit.
+    A local tag that masks the commit here may be missing in a fresh clone.
+    """
+    return [(oid, place) for oid in objects for place in dropped.get(oid, ()) if place != HERE or not shadowed]
+
+
 class Repository:
     def __init__(self, target):
         self.common = git("rev-parse", "--path-format=absolute", "--git-common-dir").strip()
@@ -157,8 +164,10 @@ class Repository:
                 continue
             name, oid, symbolic, upstream = line.split("\0")
             self.refs[name] = (oid, symbolic)
-            self.upstreams[name] = upstream
+            if upstream:
+                self.upstreams[name] = {upstream}
         self.fetched = fetched()
+        self.collect_upstreams()
         self.target_ref, self.target = self.resolve(target)
         self.defaults = {symbolic for name, (_, symbolic) in self.refs.items() if name.endswith("/HEAD") and symbolic}
         self.head = (git("symbolic-ref", "--quiet", "HEAD", cwd=self.common, check=False) or "").strip()
@@ -173,6 +182,30 @@ class Repository:
         if git("rev-parse", "--show-ref-format", check=False) not in ("files\n", "--show-ref-format\n", None):
             self.gaps.append("the ref storage isn't the files format, so reflogs could not be read")
         self.remove(())
+
+    def collect_upstreams(self):
+        """Git's upstream field gives only one destination of the first configured merge."""
+        aliases = {}
+        for ref in self.refs:
+            if ref.startswith("refs/remotes/"):
+                for source in self.sources(ref):
+                    aliases.setdefault(source, set()).add(ref)
+        remotes, merges = {}, []
+        settings = git("config", "-z", "--get-regexp", r"^branch\..*\.(remote|merge)$", codes=(0, 1))
+        for entry in settings.split("\0"):
+            if not entry:
+                continue
+            key, _, value = entry.partition("\n")
+            name, option = key[len("branch.") :].rsplit(".", 1)
+            child = f"refs/heads/{name}"
+            if option == "remote":
+                remotes[child] = value
+            else:
+                merges.append((child, value))
+        for child, source in merges:
+            remote = remotes.get(child, "origin")
+            parents = {source} if remote == "." else aliases.get((remote, source), set())
+            self.upstreams.setdefault(child, set()).update(parents)
 
     def matching_refs(self, name):
         """Count other meanings of a short name even when Git's ambiguity warnings are off."""
@@ -195,7 +228,9 @@ class Repository:
         objects = git("rev-parse", f"--disambiguate={name}").split() if hex_id else []
         # Some versions of Git truncate an overlong hexadecimal argument to the repository's ID length.
         objects = [oid for oid in objects if oid.startswith(name.lower())]
-        if len(matches) + len(objects) > 1 or name == "HEAD" or (matches and hex_id and len(name) in (40, 64)):
+        # Root refs such as ORIG_HEAD are omitted by ordinary for-each-ref output.
+        root = re.fullmatch(r"[A-Z_]+", name) and Path(git("rev-parse", "--git-path", name).strip()).exists()
+        if root or len(matches) + len(objects) > 1 or name == "HEAD" or (matches and hex_id and len(name) in (40, 64)):
             raise GitError(f"{name} is ambiguous. Give a full branch ref or commit ID")
         ref = next(iter(matches), "")
         if ref:
@@ -379,14 +414,7 @@ class Repository:
                         continue
                     if name not in short:
                         objects = git("rev-parse", f"--disambiguate={name}").split()
-                        # A local tag or another local object cannot rule out a reader in a fresh clone.
-                        unique_here = len(objects) == 1 and not self.matching_refs(name)
-                        short[name] = [
-                            (oid, place)
-                            for oid in objects
-                            for place in dropped.get(oid, ())
-                            if place != HERE or unique_here
-                        ]
+                        short[name] = short_readers(objects, dropped, self.matching_refs(name))
                     for oid, place in short[name]:
                         found.setdefault((oid, revision, path, place), []).append(int(line))
         rows = []
@@ -501,20 +529,21 @@ def check_tracking(repo, rows):
     staying = repo.survivors | {name for name, row in candidates.items() if row["verdict"] in ("keep", "unknown")}
     pending = list(staying)
     while pending:
-        parent = repo.upstreams.get(pending.pop())
-        if parent in candidates and parent not in staying:
-            staying.add(parent)
-            pending.append(parent)
+        for parent in repo.upstreams.get(pending.pop(), ()):
+            if parent in candidates and parent not in staying:
+                staying.add(parent)
+                pending.append(parent)
     for name in sorted(staying | repo.removing):
-        row = candidates.get(repo.upstreams.get(name))
-        if row is None:
-            continue
-        if name in staying:
-            row["unknown"].append(f"{name} tracks it and stays")
-            if row["verdict"] != "keep":
-                row["verdict"] = "unknown"
-        else:
-            row["unknown"].append(f"it can go only after {name}, which tracks it. Recheck then")
+        for parent in sorted(repo.upstreams.get(name, ())):
+            row = candidates.get(parent)
+            if row is None:
+                continue
+            if name in staying:
+                row["unknown"].append(f"{name} tracks it and stays")
+                if row["verdict"] != "keep":
+                    row["verdict"] = "unknown"
+            else:
+                row["unknown"].append(f"it can go only after {name}, which tracks it. Recheck then")
 
 
 def registered_folder(repo, real):

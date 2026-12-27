@@ -2,6 +2,7 @@
 
 import json
 import os
+import runpy
 import subprocess
 import sys
 import unittest
@@ -398,6 +399,23 @@ class Assessment(GitCase):
         for how in (("--scope", "remote"), ("--branch", "refs/remotes/origin/topic")):
             self.assertEqual(self.verdicts(*how, *gone)["refs/remotes/origin/topic"], "needs-proof")
 
+    def test_every_configured_merge_target_and_remote_copy_counts(self):
+        self.add_remote()
+        self.git("branch", "--track", "reader", "origin/main")
+        self.git("config", "--add", "branch.reader.merge", "refs/heads/topic")
+        self.git("config", "--add", "remote.origin.fetch", "+refs/heads/*:refs/remotes/mirror/*")
+        self.git("update-ref", "refs/remotes/mirror/topic", self.tip)
+        for remote in ("origin", "mirror"):
+            row = self.assess("--branch", f"refs/remotes/{remote}/topic")["candidates"][0]
+            self.assertEqual(row["verdict"], "unknown")
+            self.assertIn("refs/heads/reader tracks it and stays", row["unknown"])
+
+    def test_a_root_ref_cannot_be_confused_with_a_same_named_branch(self):
+        self.git("update-ref", "ORIG_HEAD", self.base)
+        self.git("branch", "ORIG_HEAD", self.tip)
+        self.assertIn("ambiguous", self.assess(target="ORIG_HEAD", status=3)["error"])
+        self.assertEqual(self.assess(target="refs/heads/ORIG_HEAD")["target"]["oid"], self.tip)
+
     def test_a_local_branch_that_another_local_one_tracks(self):
         self.git("branch", "--track", "child", "topic")
         topic = "refs/heads/topic"
@@ -541,6 +559,14 @@ class Assessment(GitCase):
         self.git("tag", old[:4], "main")
         (row,) = self.assess("--branch", "refs/heads/topic")["named_commits"]
         self.assertEqual(row["lines"], [2, 3], "the four-digit name now denotes a tag")
+
+    def test_a_blob_sharing_the_prefix_does_not_rule_out_a_commit_reader(self):
+        helper = runpy.run_path(str(SCRIPT))
+        commit, blob = "abcd" + "1" * 36, "abcd" + "2" * 36
+        here = helper["HERE"]
+        dropped = {commit: {here: ["refs/heads/topic"]}}
+        found = helper["short_readers"]([blob, commit], dropped, shadowed=False)
+        self.assertEqual(found, [(commit, here)])
 
     def test_short_ids_in_ranges_and_after_global_options(self):
         old = self.leave_old_history()
