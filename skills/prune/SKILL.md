@@ -69,7 +69,7 @@ Then act on each verdict:
 - `clear`: no local fact forbids removal. Follow any order given under `unknown`. Remove a dependent worktree or tracking branch first, then recheck its branch or upstream. If the dependent stays, keep what it needs.
 - `absent`: there is no such ref here. This says nothing about the live remote.
 
-The helper sees the current checkout’s Git configuration. Check worktree-specific tracking rules and conditional includes separately before removing an upstream.
+The helper sees the current checkout’s Git configuration. Check worktree-specific tracking rules and conditional includes separately before removing an upstream, and whether another remote reaches the same repository through a different address.
 
 `named_commits` lists possible readers of commits the removal would drop. Search the target and add `--search` for each other maintained branch. Apply rule 2 to each match. A mention in prose needs no hold. For a remote the helper counts no tags, because it can't see which ones are there.
 

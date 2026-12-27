@@ -36,7 +36,8 @@ STILL_TO_CHECK = [
     "tracking settings visible only in other worktrees or through conditional Git includes",
     "the live state on the host, because remote-tracking refs can be old",
     "what reads each commit in `named_commits`, and readers in branches not searched or outside the repository",
-    "short IDs in other commands, options, variables, aliases or generated scripts",
+    "other remotes that reach the same repository through a different address",
+    "short IDs that do not follow the word git on one line, as with variables, aliases and multiline commands",
     "records that only the host keeps, such as a remote branch's reflog",
     "retention rules, protected names and other effects of deletion",
     "everything here again, right before removal",
@@ -203,14 +204,28 @@ class Repository:
                 remotes[child] = value
             else:
                 merges.append((child, value))
+        addresses = {}
+
+        def address(remote):
+            """Where Git would fetch from, for a remote's name or a URL. This contacts nothing."""
+            if remote not in addresses:
+                url = git("ls-remote", "--get-url", "--", remote, check=False) or remote
+                addresses[remote] = re.sub(r"(\.git)?/*$", "", url.strip())
+            return addresses[remote]
+
         for child, source in merges:
-            remote = remotes.get(child, "origin")
+            remote = remotes.get(child)
+            if not remote:
+                continue  # Git has no upstream then, whatever remotes there are.
             if remote == ".":
                 # Local merge entries can be shorthand. Keep each plausible branch on ambiguity.
                 parents = self.matching_refs(source)
             else:
                 ref = source if source.startswith("refs/") else f"refs/heads/{source}"
-                parents = aliases.get((remote, ref), set())
+                # Another remote can copy the same branch.
+                copies = [name for name, there in aliases if there == ref]
+                same = [name for name in copies if name == remote or address(name) == address(remote)]
+                parents = {parent for name in same for parent in aliases[name, ref]}
             self.upstreams.setdefault(child, set()).update(parents)
 
     def matching_refs(self, name):
@@ -539,15 +554,27 @@ def check_tracking(repo, rows):
             if parent in candidates and parent not in staying:
                 staying.add(parent)
                 pending.append(parent)
+
+    def leads_to(start, end):
+        seen, pending = set(), [start]
+        while pending:
+            name = pending.pop()
+            if name not in seen:
+                seen.add(name)
+                pending += repo.upstreams.get(name, ())
+        return end in seen
+
     for name in sorted(staying | repo.removing):
         for parent in sorted(repo.upstreams.get(name, ())):
             row = candidates.get(parent)
-            if row is None:
+            if row is None or parent == name:
                 continue
             if name in staying:
                 row["unknown"].append(f"{name} tracks it and stays")
                 if row["verdict"] != "keep":
                     row["verdict"] = "unknown"
+            elif leads_to(parent, name):
+                row["unknown"].append(f"{name} tracks it, and it tracks {name} in turn. Both are going, in any order")
             else:
                 row["unknown"].append(f"it can go only after {name}, which tracks it. Recheck then")
 

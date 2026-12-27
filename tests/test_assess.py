@@ -447,6 +447,98 @@ class Assessment(GitCase):
         self.assertIn("refs/heads/topic tracks it", " ".join(parent["unknown"]))
         self.assertEqual(self.verdicts("--scope", "local")["refs/heads/parent"], "unknown")
 
+    def track(self, child, *merges, remote="."):
+        """Set tracking by hand, as a person or another tool can."""
+        self.git("config", f"branch.{child}.remote", remote)
+        for merge in merges:
+            self.git("config", "--add", f"branch.{child}.merge", merge)
+
+    def test_a_chain_of_tracking_branches_holds_every_upstream(self):
+        for name in "abcd":
+            self.git("branch", name)
+        for child, parent in ("ba", "cb", "dc"):
+            self.track(child, f"refs/heads/{parent}")
+        three = [word for name in "abc" for word in ("--branch", f"refs/heads/{name}")]
+        rows = self.assess(*three)["candidates"]
+        self.assertEqual({row["verdict"] for row in rows}, {"unknown"})
+        for row, child in zip(rows, "bcd"):
+            self.assertEqual(row["unknown"], [f"refs/heads/{child} tracks it and stays"])
+        rows = self.assess(*three, "--branch", "refs/heads/d")["candidates"]
+        self.assertEqual({row["verdict"] for row in rows}, {"clear"})
+        for row, child in zip(rows, "bcd"):
+            self.assertIn(f"only after refs/heads/{child}", row["unknown"][0])
+
+    def test_a_tracking_branch_of_unknown_fate_holds_its_upstream(self):
+        for name in ("parent", "child"):
+            self.git("branch", name)
+        self.track("child", "refs/heads/parent")
+        both = ("--branch", "refs/heads/parent", "--branch", "refs/heads/child")
+        self.assertEqual(set(self.verdicts(*both).values()), {"clear"})
+        (self.repo / ".git/logs/refs/heads/child").unlink()
+        parent, child = self.assess(*both)["candidates"]
+        self.assertEqual((parent["verdict"], child["verdict"]), ("unknown", "unknown"))
+        self.assertEqual(parent["unknown"], ["refs/heads/child tracks it and stays"])
+
+    def test_a_tracked_branch_with_its_own_reason_to_stay_is_still_kept(self):
+        self.git("branch", "child")
+        self.track("child", "refs/heads/topic")
+        row = self.assess("--branch", "refs/heads/topic")["candidates"][0]
+        self.assertEqual(row["verdict"], "keep", "its worktree stays")
+        self.assertIn("refs/heads/child tracks it and stays", row["unknown"])
+
+    def test_a_shorthand_merge_from_a_remote_counts(self):
+        self.add_remote()
+        self.git("branch", "child")
+        self.track("child", "topic", remote="origin")
+        row = self.assess("--branch", "refs/remotes/origin/topic")["candidates"][0]
+        self.assertEqual((row["verdict"], row["unknown"]), ("unknown", ["refs/heads/child tracks it and stays"]))
+
+    def test_a_merge_setting_without_a_remote_is_no_upstream(self):
+        self.add_remote()
+        self.git("branch", "child")
+        self.git("config", "branch.child.merge", "refs/heads/topic")
+        for name in ("origin", "up"):
+            with self.subTest(only=name):
+                if name != "origin":
+                    self.git("remote", "rename", "origin", name)
+                self.assertEqual(self.git("for-each-ref", "--format=%(upstream)", "refs/heads/child"), "")
+                self.assertEqual(self.verdicts("--branch", f"refs/remotes/{name}/topic").popitem()[1], "clear")
+
+    def test_another_remote_for_the_same_repository_counts(self):
+        self.add_remote()
+        self.git("remote", "add", "mirror", "short:host.git/")
+        self.git("config", f"url.{self.root}/.insteadOf", "short:")
+        self.git("fetch", "-q", "mirror")
+        elsewhere = self.root / "elsewhere.git"
+        self.git("clone", "-q", "--bare", str(self.host), str(elsewhere))
+        self.git("remote", "add", "elsewhere", str(elsewhere))
+        self.git("fetch", "-q", "elsewhere")
+        self.git("branch", "child")
+        self.track("child", "refs/heads/topic")
+        for remote in ("origin", "mirror", str(self.host), "short:host"):
+            with self.subTest(remote=remote):
+                self.git("config", "branch.child.remote", remote)
+                for name, verdict in (("origin", "unknown"), ("mirror", "unknown"), ("elsewhere", "clear")):
+                    ref = f"refs/remotes/{name}/topic"
+                    self.assertEqual(self.verdicts("--branch", ref), {ref: verdict})
+
+    def test_branches_that_track_themselves_or_each_other(self):
+        for name in ("own", "one", "two"):
+            self.git("branch", name)
+        self.track("own", "refs/heads/own")
+        self.track("one", "refs/heads/two")
+        self.track("two", "refs/heads/one")
+        names = [f"refs/heads/{name}" for name in ("own", "one", "two")]
+        rows = self.assess(*(word for name in names for word in ("--branch", name)))["candidates"]
+        self.assertEqual({row["verdict"] for row in rows}, {"clear"})
+        self.assertEqual(rows[0]["unknown"], [])
+        for row in rows[1:]:
+            self.assertIn("in any order", " ".join(row["unknown"]))
+            self.assertNotIn("only after", " ".join(row["unknown"]))
+        row = self.assess("--branch", names[1])["candidates"][0]
+        self.assertEqual((row["verdict"], row["unknown"]), ("unknown", [f"{names[2]} tracks it and stays"]))
+        self.assertEqual(self.verdicts("--branch", names[0]), {names[0]: "clear"})
+
     def test_a_remote_branch_that_a_local_one_tracks(self):
         self.add_remote()
         self.git("branch", "-q", "--set-upstream-to=origin/topic", "topic")
