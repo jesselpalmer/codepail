@@ -78,7 +78,7 @@ Codepail isn't listed in any marketplace or directory yet, such as Anthropic's p
 
 Use one way per agent. Two ways in the same agent can list each skill twice. Restart your agent after you install, or start a new session, if the skills don't appear.
 
-Reviews need an agent that can start independent subagents. Where an agent cannot, `panel` reports the review as blocked instead of doing the review itself, and delivery stops before any step that needs a clean review, unless your project's own review process supplies independent reviewers. Implementation needs Git worktrees, and publishing requires suitable repository access.
+Reviews need an agent that can start independent subagents. Where an agent cannot, `panel` reports the review as blocked instead of doing the review itself, and delivery stops before any step that needs a clean review, unless your project's own review process supplies independent reviewers before the change is pushed. Implementation needs Git worktrees, and publishing requires suitable repository access.
 
 ### Install as a Claude Code plugin
 
@@ -325,9 +325,9 @@ Try `panel Review this PR`, `panel Review my uncommitted changes`, or `panel Rev
 
 During delivery, a small low-risk change gets one reviewer. Higher risks get additional perspectives. Each reviewer starts fresh without implementation discussion or previous verdicts. The lead tracks unresolved issues across passes. With the panel, a revised candidate gets fresh reviews from all required perspectives.
 
-If you or your project's instructions name a review process to run before merge, such as a review command, `deliver` uses it instead of the panel. If the process can review only what is on a PR, the panel clears the change before it is pushed there. With `local only`, the panel stands in for such a process and the report says yours has not run.
+If you or your project's instructions name a review process to run before merge, such as a review command, `deliver` uses it instead of the panel. It reads those instructions from the target branch, not from the change under review. If the process can review only what is on a PR, the panel clears the change before it is pushed there. With `local only`, the panel stands in for such a process and the report says yours has not run.
 
-When the same run makes a later edit that changes behavior, one fresh reviewer checks it before the change advances. If you tell `deliver` to skip that check, its report names the unreviewed commit. Commits from anyone else, rebases, conflict fixes and material changes to the target need your process again, and skipping that check doesn't cover them.
+When the same run edits after your process's final pass and the edit changes behavior, one fresh reviewer checks it before the change advances. If you tell `deliver` to skip that check, its report names the unreviewed commit. Commits from anyone else, rebases, conflict fixes and material changes to the target need your process again, and skipping that check doesn't cover them.
 
 ### One change or a queue
 

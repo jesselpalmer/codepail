@@ -684,7 +684,7 @@ skills:
     - skill: prune
       basis: editorial
   deliver:
-    reviewed: '7b6bb1f1bdc2'
+    reviewed: '44e725d32860'
     job: build
     line: 'Take one change through tests, independent review and a PR.'
     reach: publishes
@@ -819,7 +819,7 @@ skills:
     - skill: prune
       basis: prerequisite
   coordinate:
-    reviewed: '506eddd2e4cd'
+    reviewed: 'b0154c502e74'
     job: build
     line: 'Run several changes in parallel, each one reviewed.'
     reach: publishes
@@ -914,14 +914,14 @@ skills:
     needs:
     - A goal or a backlog. No ticket is required.
     - The deliver, panel and prune skills from the same installation, which the installer adds. If the chain is incomplete or incompatible, delivery pauses.
-    - An agent that can start subagents. Without them the lead implements ready items one at a time, and each item stops before any stage that needs a clean review, unless the project's own review process supplies independent reviewers.
+    - An agent that can start subagents. Without them the lead implements ready items one at a time, and each item stops before any stage that needs a clean review, unless the project's own review process supplies independent reviewers before the change is pushed.
     - 'For remote delivery: access to the repository host. Deliver''s preflight runs early for the whole queue.'
     needsEvidence:
     - quote: No ticket is required.
       source: skills/coordinate/SKILL.md
     - quote: If the chain is incomplete or incompatible, pause delivery and explain how to run `python3 install.py coordinate` from the current Codepail release.
       source: skills/coordinate/SKILL.md
-    - quote: Unless the project's own review process supplies independent reviewers, review stays blocked under the panel rules, so items stop before any stage that needs a clean review.
+    - quote: Unless the project's own review process supplies independent reviewers before the change is pushed, review stays blocked under the panel rules, so items stop before any stage that needs a clean review.
       source: skills/coordinate/SKILL.md
     - quote: For remote delivery, run Deliver’s preflight early for the queue.
       source: skills/coordinate/SKILL.md
