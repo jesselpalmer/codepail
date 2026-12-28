@@ -55,7 +55,9 @@ python3 "$prune_dir/scripts/assess.py" --target "$target_ref"
 python3 "$prune_dir/scripts/assess.py" --target "$target_ref" --worktree "$path" --branch "$full_ref" --also-removing "$other_ref"
 ```
 
-The first form takes stock for an inventory. It lists every local branch, linked worktree and remote branch copied here, or one kind with `--scope local`, `remote` or `worktrees`. `not_listed` names copies it skipped because they may not be branches. It judges them as if all were going, so for a removal name the chosen set again.
+Give `--target` and each `--search` a direct branch ref such as `refs/heads/main` or `refs/remotes/origin/main`. The helper also accepts unambiguous short names and commit IDs. Resolve any ambiguity against the intended branch before retrying. A same-named tag or a copied pull request ref cannot establish integration or stand in for a maintained branch.
+
+The first form takes stock for an inventory. It lists every local branch, linked worktree and remote branch copied here, or one kind with `--scope local`, `remote` or `worktrees`. `not_listed` names copies it skipped because they may not be branches. It judges them as if all were going, so for a removal name the chosen set again. A retained branch can still need its local or remote upstream.
 
 The second form names that whole set in one call, so no candidate counts as another's backup. Give every other ref that is going away with `--also-removing`. Name a remote branch by its copy here, such as `refs/remotes/origin/topic`. The helper contacts no remote, so its copies can miss live branches, and a deleted one can wrongly count as still holding a commit. List the live branches yourself. Check that each candidate's `oid` matches, and pass each copy whose live branch is gone or has moved with `--also-removing`.
 
@@ -64,10 +66,14 @@ Then act on each verdict:
 - `keep`: keep it.
 - `unknown`: keep it until you settle each gap by hand. Then answer its `proof_needed` too, as below.
 - `needs-proof`: Git alone can't show that the work landed. Keep it unless rule 3's merged record, or for a detached checkout the delivery exception below, answers every entry in `proof_needed`.
-- `clear`: no local fact forbids removal. Follow any order given under `unknown`, such as a worktree that has to go first.
+- `clear`: no local fact forbids removal. Follow any order given under `unknown`. Remove a dependent worktree or tracking branch first, then recheck its branch or upstream. If the dependent stays, keep what it needs.
 - `absent`: there is no such ref here. This says nothing about the live remote.
 
-`named_commits` lists each file in the target that names a commit the removal would drop, for rule 2. Search other maintained branches too, with a `--search` for each. Find out how each file is read before you apply that rule. A mention in prose needs no hold. An empty list covers only the text of files in the revisions searched, not link targets, submodule entries or UTF-16. For a remote the helper counts no tags, because it can't see which ones are there.
+The helper sees the current checkout’s Git configuration. Check worktree-specific tracking rules and conditional includes separately before removing an upstream, and whether another remote reaches the same repository through a different address.
+
+`named_commits` lists possible readers of commits the removal would drop. Search the target and add `--search` for each other maintained branch. Apply rule 2 to each match. A mention in prose needs no hold. For a remote the helper counts no tags, because it can't see which ones are there.
+
+The helper finds full and abbreviated IDs, but one shorter than seven digits only when it follows the word `git` on the same line, and not after ` -- ` or `#`. A match can be a coincidence, such as a word or number that begins a commit ID, so read each one. Before removing the last ref, look yourself in the places it can't see, where this repository uses them: short IDs set in a variable, option file or alias or split over several lines, generated scripts, link targets, submodule entries and UTF-16 files. Apply rule 2 to the readers you find. A script that takes its revision from the caller names no commit, so it holds nothing by itself.
 
 No verdict gives permission. Everything under `still_to_check` remains yours to verify. If the helper can't run, check the same facts with Git.
 

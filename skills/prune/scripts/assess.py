@@ -14,8 +14,10 @@ permission, and `still_to_check` lists what Git can't show. "keep" always comes 
 checkout. Name every ref that is also going away, including remote ones, with --also-removing.
 All candidates are judged together, so one never counts as another's only backup.
 
-`named_commits` lists files that name, by full or abbreviated ID, a commit that the removal would drop from
-every branch and tag left in the repository it deletes from. It looks in the target and in each --search.
+Give --target and each --search a direct branch ref or commit ID. Ambiguous names are refused.
+`named_commits` lists possible readers of commits the removal would drop from every branch and tag in
+the affected repository. It searches the target and each --search for IDs of seven or more digits anywhere
+and for shorter ones after the word git on the same line, except paths after ` -- ` and numbers after `#`. `still_to_check` lists what that misses.
 `not_listed` names copies of something else than a branch, such as pull request refs, that stock-taking skips.
 """
 
@@ -31,8 +33,11 @@ WORKFLOW_VERSION = "3"
 STILL_TO_CHECK = [
     "that the person owns each resource and its work is finished",
     "open pull requests, stacks, queues, agents and automation that use it",
+    "tracking settings visible only in other worktrees or through conditional Git includes",
     "the live state on the host, because remote-tracking refs can be old",
     "what reads each commit in `named_commits`, and readers in branches not searched or outside the repository",
+    "other remotes that reach the same repository through a different address",
+    "short IDs that do not follow the word git on one line, or that come after ` -- ` or `#`, as in variables or aliases",
     "records that only the host keeps, such as a remote branch's reflog",
     "retention rules, protected names and other effects of deletion",
     "everything here again, right before removal",
@@ -42,26 +47,36 @@ ONGOING = ("MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "BISECT_LOG", "rebas
 PASSING = ("refs/stash", "refs/bisect/", "refs/worktree/", "refs/rewritten/")
 COPIED = ("refs/remotes/", "refs/prefetch/")
 HERE = "this repository"
-SHORTEST = 7  # Git's shortest default abbreviation. Anything shorter matches too much by accident.
+ANYWHERE = 7  # Shorter hex strings match too much by accident away from a Git command.
+# Up to the end of the line. A plain `.` stops at a NUL, and [^\1] stops only at a byte 1.
+GIT_COMMAND = "(^|[^[:alpha:]])git[^[:alpha:]][^\1]*"
+GIT_WORD = re.compile(r"(?<![a-z])git(?![a-z])|\r", re.IGNORECASE)
+# It can touch a range's dots, an option as in -sab1234, or an escaped line break. Paths and names with it don't count.
+SHORT_ID = re.compile(
+    r"(?:(?<![\w.$#/-])|(?<=\.\.)|(?<=-[a-z])|(?<=\\[nrt]))(?=([0-9a-f]{4,6})(?![\w/-]|\.\w))",
+    re.ASCII | re.IGNORECASE,
+)
 
 
 class GitError(Exception):
     pass
 
 
-def git(*args, cwd=".", check=True, codes=(0,), warnings=None, text=None):
+def git(*args, cwd=".", check=True, codes=(0,), warnings=None, text="", bytewise=False):
     """Run a read-only Git command without hooks, helpers, lazy fetches or index refreshes."""
     env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
     env.update(GIT_OPTIONAL_LOCKS="0", GIT_TERMINAL_PROMPT="0", GIT_NO_LAZY_FETCH="1", GIT_NO_REPLACE_OBJECTS="1")
+    if bytewise:
+        env["LC_ALL"] = "C"  # In other locales a pattern can stop at a byte that is no valid character.
     command = ["git", "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", *args]
-    done = subprocess.run(
-        command, cwd=cwd, env=env, input=text, capture_output=True, text=True, errors="surrogateescape", check=False
-    )
+    done = subprocess.run(command, cwd=cwd, env=env, input=os.fsencode(text), capture_output=True, check=False)
+    # Python's text mode would turn a carriage return into a line break.
+    errors = " ".join(os.fsdecode(done.stderr).split())[:200]
     if check and done.returncode not in codes:
-        raise GitError(f"git {args[0]}: {' '.join(done.stderr.split())[:200]}")
-    if warnings is not None and done.stderr.strip():
-        warnings.append(" ".join(done.stderr.split())[:200])
-    return done.stdout if done.returncode in codes else None
+        raise GitError(f"git {args[0]}: {errors}")
+    if warnings is not None and errors:
+        warnings.append(errors)
+    return os.fsdecode(done.stdout) if done.returncode in codes else None
 
 
 def commit(name, cwd="."):
@@ -137,21 +152,46 @@ def fetched():
     return found
 
 
+def short_readers(objects, dropped, shadowed):
+    """A blob with the same prefix need not prevent Git from selecting a commit.
+    A local tag that masks the commit here may be missing in a fresh clone.
+    """
+    return [(oid, place) for oid in objects for place in dropped.get(oid, ()) if place != HERE or not shadowed]
+
+
+def short_ids(text):
+    """Short IDs after the word git, except in its paths after -- and in comments.
+
+    Inside quotes, neither mark counts. A comment after a quoted command can look quoted too, and is then searched.
+    """
+    found = []
+    for part in GIT_WORD.split(text):
+        quotes = {"'": 0, '"': 0}
+        for mark in re.finditer(r"""['"]|[ \t](?:#|--[ \t])""", part):
+            if mark[0] in quotes:
+                quotes[mark[0]] += 1
+            elif not any(count % 2 for count in quotes.values()):
+                part = part[: mark.start()]
+                break
+        found += SHORT_ID.findall(part)
+    return found
+
+
 class Repository:
     def __init__(self, target):
         self.common = git("rev-parse", "--path-format=absolute", "--git-common-dir").strip()
-        self.target = commit(target)
-        if not self.target:
-            raise GitError(f"the target {target} is not a commit here")
-        self.target_ref = (git("rev-parse", "--symbolic-full-name", target, check=False) or "").strip()
         self.worktrees = listed_worktrees()
         self.refs, self.upstreams = {}, {}
         for line in git("for-each-ref", "--format=%(refname)%00%(objectname)%00%(symref)%00%(upstream)").split("\n"):
             if not line:
                 continue
-            name, oid, symbolic, self.upstreams[line.split("\0")[0]] = line.split("\0")
+            name, oid, symbolic, upstream = line.split("\0")
             self.refs[name] = (oid, symbolic)
+            if upstream:
+                self.upstreams[name] = {upstream}
         self.fetched = fetched()
+        self.collect_upstreams()
+        self.target_ref, self.target = self.resolve(target)
         self.defaults = {symbolic for name, (_, symbolic) in self.refs.items() if name.endswith("/HEAD") and symbolic}
         self.head = (git("symbolic-ref", "--quiet", "HEAD", cwd=self.common, check=False) or "").strip()
         self.in_progress = branches_in_progress(self.common)
@@ -165,6 +205,87 @@ class Repository:
         if git("rev-parse", "--show-ref-format", check=False) not in ("files\n", "--show-ref-format\n", None):
             self.gaps.append("the ref storage isn't the files format, so reflogs could not be read")
         self.remove(())
+
+    def collect_upstreams(self):
+        """Git's upstream field gives only one destination of the first configured merge."""
+        aliases = {}
+        for ref in self.refs:
+            if ref.startswith("refs/remotes/"):
+                for source in self.sources(ref):
+                    aliases.setdefault(source, set()).add(ref)
+        remotes, merges = {}, []
+        settings = git("config", "-z", "--get-regexp", r"^branch\..*\.(remote|merge)$", codes=(0, 1))
+        for entry in settings.split("\0"):
+            if not entry:
+                continue
+            key, _, value = entry.partition("\n")
+            name, option = key[len("branch.") :].rsplit(".", 1)
+            child = f"refs/heads/{name}"
+            if option == "remote":
+                remotes[child] = value
+            else:
+                merges.append((child, value))
+        addresses = {}
+
+        def address(remote):
+            """Where Git would fetch from, for a remote's name or a URL. This contacts nothing."""
+            if remote not in addresses:
+                url = git("ls-remote", "--get-url", "--", remote, check=False) or remote
+                addresses[remote] = re.sub(r"(\.git)?/*$", "", url.strip())
+            return addresses[remote]
+
+        for child, source in merges:
+            remote = remotes.get(child)
+            if not remote:
+                continue  # Git has no upstream then, whatever remotes there are.
+            if remote == ".":
+                # Local merge entries can be shorthand. Keep each plausible branch on ambiguity.
+                parents = self.matching_refs(source)
+            else:
+                ref = source if source.startswith("refs/") else f"refs/heads/{source}"
+                # Another remote can copy the same branch.
+                copies = [name for name, there in aliases if there == ref]
+                same = [name for name in copies if name == remote or address(name) == address(remote)]
+                parents = {parent for name in same for parent in aliases[name, ref]}
+            self.upstreams.setdefault(child, set()).update(parents)
+
+    def matching_refs(self, name):
+        """Count other meanings of a short name even when Git's ambiguity warnings are off."""
+        if name.startswith("refs/"):
+            return {name} if name in self.refs else set()
+        possible = {
+            f"refs/{name}",
+            f"refs/tags/{name}",
+            f"refs/heads/{name}",
+            f"refs/remotes/{name}",
+            f"refs/remotes/{name}/HEAD",
+        }
+        return possible & self.refs.keys()
+
+    def resolve(self, revision):
+        """Pin a branch or a commit ID from the same snapshot used to judge the candidates."""
+        name = revision.removesuffix("^0")  # An explicit request for the commit alone.
+        if name == "HEAD":
+            raise GitError("HEAD depends on the checkout. Give the full branch ref or commit ID you mean")
+        matches = self.matching_refs(name)
+        hex_id = re.fullmatch("[0-9a-fA-F]{4,64}", name)
+        objects = git("rev-parse", f"--disambiguate={name}").split() if hex_id else []
+        # Some versions of Git truncate an overlong hexadecimal argument to the repository's ID length.
+        objects = [oid for oid in objects if oid.startswith(name.lower())]
+        # Root refs such as ORIG_HEAD are omitted by ordinary for-each-ref output.
+        root = re.fullmatch(r"[A-Z_]+", name) and Path(git("rev-parse", "--git-path", name).strip()).exists()
+        if root or len(matches) + len(objects) > 1 or (matches and hex_id and len(name) in (40, 64)):
+            raise GitError(f"{name} is ambiguous. Give a full branch ref or commit ID")
+        ref = next(iter(matches), "")
+        if ref:
+            oid, symbolic = self.refs[ref]
+            if symbolic or not ref.startswith(("refs/heads/", "refs/remotes/")) or self.other(ref):
+                raise GitError(f"{name} is not a direct local or remote-tracking branch")
+        else:
+            oid = next(iter(objects), "")
+        if not oid or git("cat-file", "-t", oid, check=False) != "commit\n":
+            raise GitError(f"{revision} is not a commit ID or branch here, so it can't be the target or be searched")
+        return (ref if revision == name else ""), oid
 
     def remove(self, removing):
         """Say which refs are going, before judging any of them."""
@@ -279,63 +400,65 @@ class Repository:
                 found.setdefault(oid, {})[place] = refs
         return found
 
+    def grep(self, pattern, revision, pinned):
+        """Every match in a revision, as (path, line, text). Two patterns in one call take far longer than two calls."""
+        warnings = []
+        # All of the tree counts, wherever this runs and wherever core.worktree points.
+        # As text, so that a file marked binary isn't skipped. Only the matches themselves are read.
+        options = ("--no-color", "--no-column", "--no-recurse-submodules", "--full-name")
+        text = git(
+            "grep",
+            *options,
+            *("-a", "-i", "-n", "-o", "-z", "-E"),
+            *("-e", pattern, pinned, "--", ":/"),
+            cwd=self.common,
+            codes=(0, 1),
+            check=False,
+            warnings=warnings,
+            bytewise=True,
+        )
+        gap = f"{revision} could not be fully searched for commit IDs"
+        if (text is None or warnings) and gap not in self.gaps:
+            self.gaps.append(gap)
+        # A path can hold a line break, but never the NUL that ends it.
+        return re.findall(r"[0-9a-f]+:([^\0]+)\0(\d+)\0(.*)\n", text or "")
+
     def find_named(self, revisions):
         """Files in these revisions that name a dropped commit. Contents are never shown."""
         dropped = self.dropped()
         if not dropped:
             return []
-        starts = {}
+        starts, prefixes, short = {}, {}, {}
         for oid in dropped:
-            starts.setdefault(oid[:SHORTEST], []).append(oid)
+            starts.setdefault(oid[:ANYWHERE], []).append(oid)
+            prefixes.setdefault(oid[:4], []).append(oid)
         found = {}
-        for revision in revisions:
-            warnings = []
-            # All of the tree counts, wherever this runs and wherever core.worktree points.
-            # As text, so that a file marked binary isn't skipped. Only the matches themselves are read.
-            options = (
-                "--no-color",
-                "--no-column",
-                "--no-recurse-submodules",
-                "--full-name",
-                "-a",
-                "-i",
-                "-n",
-                "-o",
-                "-z",
-                "-E",
-            )
-            pattern = f"[0-9a-f]{{{SHORTEST},}}"
-            text = git(
-                "grep",
-                *options,
-                "-e",
-                pattern,
-                commit(revision),
-                "--",
-                ":/",
-                cwd=self.common,
-                codes=(0, 1),
-                check=False,
-                warnings=warnings,
-            )
-            if text is None or warnings:
-                self.gaps.append(f"{revision} could not be fully searched for commit IDs")
-            # A path can hold a line break, but never the NUL that ends it.
-            for path, line, word in re.findall(r"[0-9a-f]+:([^\0]+)\0(\d+)\0([0-9a-fA-F]+)\n", text or ""):
-                word = word.lower()
+        for revision, pinned in revisions.items():
+            hits = []
+            for path, line, match in self.grep(f"[0-9a-f]{{{ANYWHERE},}}", revision, pinned):
                 # An ID can touch other hex characters, as in ref1234567 or 1234567build.
-                for start in range(len(word) - SHORTEST + 1):
-                    for oid in starts.get(word[start : start + SHORTEST], ()):
-                        found.setdefault((oid, revision, path), []).append(int(line))
+                for start in range(len(match) - ANYWHERE + 1):
+                    for oid in starts.get(match[start : start + ANYWHERE].lower(), ()):
+                        hits += [(oid, place, path, line) for place in dropped[oid]]
+            for path, line, match in self.grep(GIT_COMMAND, revision, pinned):
+                for name in short_ids(match):
+                    if name[:4].lower() not in prefixes:
+                        continue
+                    if name not in short:
+                        oids = [oid for oid in prefixes[name[:4].lower()] if oid.startswith(name.lower())]
+                        short[name] = short_readers(oids, dropped, self.matching_refs(name))
+                    hits += [(oid, place, path, line) for oid, place in short[name]]
+            for oid, place, path, line in hits:
+                found.setdefault((oid, revision, path, place), []).append(int(line))
         rows = []
-        for (oid, revision, path), lines in sorted(found.items()):
-            for place, refs in dropped[oid].items():
-                holding = self.containing(oid)
-                refs = sorted(ref for ref in refs if ref in (holding or refs))
-                row = {"commit": oid, "dropped_from": place, "held_by": refs, "revision": revision, "path": path}
-                rows.append({**row, "lines": lines[:5], "mentions": len(lines)})
-                for ref in refs:
-                    self.named.setdefault(ref, []).append(f"{path} names {oid[:12]}")
+        for (oid, revision, path, place), lines in sorted(found.items()):
+            refs = dropped[oid][place]
+            holding = self.containing(oid)
+            refs = sorted(ref for ref in refs if ref in (holding or refs))
+            row = {"commit": oid, "dropped_from": place, "held_by": refs, "revision": revision, "path": path}
+            rows.append({**row, "lines": sorted(lines)[:5], "mentions": len(lines)})
+            for ref in refs:
+                self.named.setdefault(ref, []).append(f"{path} names {oid[:12]}")
         return rows
 
     def containing(self, oid):
@@ -428,12 +551,44 @@ def judge_branch(repo, ref, removing_paths):
     fetches, pushes = (git("remote", "get-url", "--all", *to, origin[0], check=False) for to in ((), ("--push",)))
     if fetches is None or fetches != pushes:
         found.unknown.append(f"{origin[0]} pushes to another address than it fetches from, or has none to compare")
-    tracking = [name for name in sorted(repo.survivors) if repo.upstreams[name] == ref]
-    if tracking:
-        found.unknown.append(f"{', '.join(tracking)} tracks it and stays")
     if not (repo.containing(oid) or set()) & repo.beside(origin[0]):
         found.proof.append(f"no other branch copied from {origin[0]} holds its tip")
     return {**found.row(kind, ref, oid, repo.gaps), "remote": origin[0], "remote_ref": origin[1]}
+
+
+def check_tracking(repo, rows):
+    """Propagate holds up a tracking chain, even when every branch was requested."""
+    candidates = {row["name"]: row for row in rows if row["verdict"] != "absent"}
+    staying = repo.survivors | {name for name, row in candidates.items() if row["verdict"] in ("keep", "unknown")}
+    pending = list(staying)
+    while pending:
+        for parent in repo.upstreams.get(pending.pop(), ()):
+            if parent in candidates and parent not in staying:
+                staying.add(parent)
+                pending.append(parent)
+
+    def leads_to(start, end):
+        seen, pending = set(), [start]
+        while pending:
+            name = pending.pop()
+            if name not in seen:
+                seen.add(name)
+                pending += repo.upstreams.get(name, ())
+        return end in seen
+
+    for name in sorted(staying | repo.removing):
+        for parent in sorted(repo.upstreams.get(name, ())):
+            row = candidates.get(parent)
+            if row is None or parent == name:
+                continue
+            if name in staying:
+                row["unknown"].append(f"{name} tracks it and stays")
+                if row["verdict"] != "keep":
+                    row["verdict"] = "unknown"
+            elif leads_to(parent, name):
+                row["unknown"].append(f"{name} tracks it, and it tracks {name} in turn. Both are going, in any order")
+            else:
+                row["unknown"].append(f"it can go only after {name}, which tracks it. Recheck then")
 
 
 def registered_folder(repo, real):
@@ -542,7 +697,7 @@ def judge_files(path, found):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--target", required=True, help="where the work should have landed, as a ref or commit")
+    parser.add_argument("--target", required=True, help="the intended local or remote-tracking branch, or a commit ID")
     parser.add_argument(
         "--branch", action="append", default=[], help="a full local ref, or refs/remotes/... for a remote, repeatable"
     )
@@ -554,7 +709,7 @@ def main(argv=None):
         help="what to list when nothing is named (default: all)",
     )
     parser.add_argument(
-        "--search", action="append", default=[], help="another maintained branch to search for commit IDs, repeatable"
+        "--search", action="append", default=[], help="another branch or commit ID to search, repeatable"
     )
     args = parser.parse_args(argv)
     short = [ref for ref in args.also_removing if not ref.startswith("refs/")]
@@ -565,19 +720,22 @@ def main(argv=None):
         parser.error("--scope lists everything of a kind, so leave out --branch and --worktree")
     try:
         repo, left_out = Repository(args.target), []
-        unusable = [name for name in args.search if not commit(name)]
-        if unusable:
-            raise GitError(f"{unusable[0]} is not a commit here, so it can't be searched")
+        revisions = {args.target: repo.target}
+        for name in args.search:
+            if name not in revisions:
+                revisions[name] = repo.resolve(name)[1]
         if listing:
             args.branch, args.worktree, left_out = repo.inventory(args.scope or "all")
         # A listed branch that has to stay anyway still counts as a backup for the others.
         staying = {ref for ref in args.branch if listing and (repo.fixed(ref) or not repo.branch(ref))}
         repo.remove((set(args.branch) - staying) | set(args.also_removing))
-        named = repo.find_named(dict.fromkeys([args.target, *args.search]))
+        named = repo.find_named(revisions)
         rows = [judge_worktree(repo, path) for path in args.worktree]
         # A worktree that has to stay keeps its branch in use.
         leaving = {row["name"] for row in rows if row["verdict"] in ("clear", "needs-proof")}
-        rows += [judge_branch(repo, ref, leaving) for ref in args.branch]
+        branches = [judge_branch(repo, ref, leaving) for ref in dict.fromkeys(args.branch)]
+        check_tracking(repo, branches)
+        rows += branches
     except (GitError, OSError) as error:
         print(json.dumps({"error": str(error)}))
         return 3
