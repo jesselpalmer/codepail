@@ -578,6 +578,14 @@ class Conditions(unittest.TestCase):
         for path in folder.rglob("*.md"):
             self.assertEqual(path.read_bytes(), (ROOT / "skills" / path.relative_to(folder)).read_bytes())
 
+    def test_repair_variants_keep_the_rules_for_releasing_other_agents(self):
+        """Otherwise a comparison would mix who repairs with how fast slots are refilled."""
+        rule = "Release every finished agent at handoff, including when its item moves to CI, and refill the slot"
+        for name in ("worktree", "variant:coordinate-reuse", "variant:coordinate-adaptive"):
+            with self.subTest(condition=name):
+                _, folder = self.build(name)
+                self.assertIn(rule, (folder / "coordinate/SKILL.md").read_text(encoding="utf-8"))
+
     def test_unknown_conditions_are_refused(self):
         for name in ("nope", "variant:nope", "variant:../../x", "rev:--output=/tmp/x", "rev:0000000"):
             with self.subTest(name=name), self.assertRaises(conditions.ConditionError):

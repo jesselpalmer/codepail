@@ -339,6 +339,8 @@ Implementation runs require automated coverage and evidence that the change work
 
 With `deliver`, the lead implements one task and stops after its result. With `coordinate`, the lead schedules up to five simultaneous helpers by default, subject to runtime limits. Workers, fixers, and reviewers share those slots. The coordinator advances other items while one waits for CI. It keeps the original deadline and item limits on resume and reports how far the combined changes meet your goal.
 
+When fixes must ship together, `coordinate` assigns one owner to combine them and generate shared files. Each component gets its own tests, and the combined result gets the full checks and review. Both skills keep the base and candidate fixed during verification, record upstream changes, then check the current target before advancing. Ask for an immediate refresh to restart early.
+
 For a large run, try `coordinate Finish onboarding locally, prioritize throughput.` The lead looks for expensive checks that could force another review and runs them early where practical. It keeps resource-sensitive measurements separate from competing work. The final candidate still needs its own checks and review.
 
 If several unrelated checks already fail on the target, you can authorize a bounded set of repairs for this run. For example, “Fix up to two existing layout failures in the affected screens. Keep all thresholds. Ask before changing shared components.” Anything beyond those limits needs a separate decision. Permission to fix a failure never grants permission to merge with it.
