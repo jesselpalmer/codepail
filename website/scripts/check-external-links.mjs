@@ -12,6 +12,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { fromHtml } from 'hast-util-from-html';
 import { visit } from 'unist-util-visit';
+import { fetched } from './npm-page.mjs';
 import { repositoryFileLink } from './repository-links.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -61,7 +62,7 @@ async function check(url) {
   for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
     let wait = attempt * 2;
     try {
-      const response = await fetch(url, {
+      const response = await fetch(fetched(url), {
         redirect: 'follow',
         signal: AbortSignal.timeout(TIMEOUT_MS),
         headers: { 'User-Agent': 'codepail-link-check (+https://codepail.dev)', Accept: 'text/html,*/*' },

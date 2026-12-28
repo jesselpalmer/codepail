@@ -4,10 +4,18 @@ import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, test } from 'vitest';
 import { loadRepository } from '../../src/lib/repo/index.ts';
+import { fetched } from '../../scripts/npm-page.mjs';
 import { setReviewed } from '../../scripts/review-skills.mjs';
 import { fixture, replaceOnce, type Fixture } from './fixture.ts';
 
 const run = (script: string, ...args: string[]) => spawnSync(process.execPath, [path.join('scripts', script), ...args], { encoding: 'utf8' });
+
+test("the external link check asks npm's registry about a package's page, and fetches other links as they are", () => {
+  expect(fetched('https://www.npmjs.com/package/codepail')).toBe('https://registry.npmjs.org/codepail/latest');
+  expect(fetched('https://www.npmjs.com/package/@astrojs/sitemap')).toBe('https://registry.npmjs.org/@astrojs%2Fsitemap/latest');
+  expect(fetched('https://www.npmjs.com/~someone')).toBe('https://www.npmjs.com/~someone');
+  expect(fetched('https://agentskills.io/specification')).toBe('https://agentskills.io/specification');
+});
 
 describe('the recorded installer output', () => {
   let copy: Fixture | undefined;
