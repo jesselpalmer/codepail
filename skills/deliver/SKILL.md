@@ -70,7 +70,7 @@ Batch related fixes. Test interactions and shared outputs. Component passes cann
 
 ### Verify suspected baseline failures
 
-Compare the frozen target, candidate and applicable prospective integration in clean isolation. Match commands, environment, tools and inputs except for intended changes. Compare all failures and coverage for early exits, skipped paths, weakened assertions and masked regressions. Repeat when inputs change, and against the live target during revalidation before relying on any exception.
+Compare the frozen target, candidate and applicable prospective integration in clean isolation. Match commands, environment, tools and inputs except for intended changes. Compare all failures and coverage for early exits, skipped paths, weakened assertions and masked regressions. Repeat when inputs change and against the live target before relying on any exception.
 
 Allow local review and authorized PR publication with disclosure only for reproducible, unrelated failures with identical assertions, symptoms and cause, no worsening, passing focused tests of changed behavior and no material gaps. Hold new, changed, flaky, unexplained or relevant failures. Never suppress checks. Give reviewers the comparison. Record exact revisions, environment, commands, results, matching diagnostics, independence rationale and residual risk.
 
@@ -83,8 +83,8 @@ Require this proof from each worker and fixer and for direct or adopted work.
 - Cover changed behavior and regressions with automated tests. Add or strengthen tests unless a specific existing assertion suffices. Run relevant tests or non-runtime validation and report names, scope, commands and results.
 - Match each criterion to an observed candidate result such as a focused test, CLI output, response or measurement.
 - Before independent review of a candidate that changes product behavior, apply [test-drive](../test-drive/SKILL.md), checked like the review protocol. If missing or incompatible, say so and continue. Skip changes only to tests or internal docs. Repeat after repairs. Repair BROKEN within scope, else hold. For UNVERIFIED, report the gap, also in any PR you write, and hold if a criterion has no other proof.
-- For UI changes also inspect screenshots or video of the running candidate showing affected states, interaction and result. Explain what they demonstrate. Use safe sample data, exclude secrets, respect sharing permissions and retain readable captures outside disposable worktrees.
-- Hold delivery, including adopted PRs, for either missing tests or missing observations. Name the gap before proposing a remedy. Refresh affected proof after fixes and verify it on the candidate within scope before advancing.
+- For UI changes also inspect and explain screenshots or video of the running candidate showing affected states, interaction and result. Use safe sample data, exclude secrets, respect sharing permissions and retain readable captures outside disposable worktrees.
+- Hold delivery, including adopted PRs, for missing tests or observations, and name the gap. Refresh affected proof after fixes and verify it on the candidate before advancing.
 
 ## Obtain one independent review
 
