@@ -20,7 +20,7 @@ Report what you find and leave the fix to the user or the calling workflow. If t
 2. **Otherwise work it out** from manifests, scripts, container files and CI. Choose the route closest to what users touch: a browser for a website, a shell for a CLI, real requests for a service, a simulator or device for a mobile app, a small consumer program for a library.
 3. **Build and start the revision under test.** Confirm that what is running contains the change. An installed copy, stale build or server left over from earlier can pass for the wrong code. Record the revision and any local edits.
 
-If it does not build or start, read the error and try the reasonable setup steps the project documents. If a build or start still fails while testing a change, compare with the base under the same setup when practical. Report BROKEN when the failure repeats from a clean start and the change caused it, including by adding a prerequisite it does not document, or when the change promised a working build or start and a fault within that promise still prevents it, even with a different error. With no change to judge, a failure that repeats after the documented setup is BROKEN. Report UNVERIFIED when a missing prerequisite, an unrelated older fault or an unclear cause prevents verification. Give the command, the error and what you could not exercise. Never replace the run with tests or code reading and call the change verified.
+If it does not build or start, read the error and try the reasonable setup steps the project documents. If a build or start still fails while testing a change, compare with the base under the same setup when practical. Report BROKEN when the failure repeats from a clean start and the change caused it, including by adding a prerequisite it does not document, or when the change promised a working build or start and a fault it introduced or set out to fix still prevents it, even with a different error. With no change to judge, a failure that repeats after the documented setup is BROKEN, even when its cause is unclear or it needs something no document mentions. Otherwise report UNVERIFIED when a missing prerequisite, an unrelated older fault or an unclear cause prevents verification. Give the command, the error and what you could not exercise. Never replace the run with tests or code reading and call the change verified.
 
 ## Stay safe
 
@@ -49,7 +49,7 @@ When something breaks, repeat it from a clean start, reduce it to the fewest ste
 Lead with one verdict for the revision you ran:
 
 - **WORKS.** The promised behavior ran, and no attempt exposed a fault in the change.
-- **BROKEN.** The change fails its promise, breaks the build or startup, or damages something else. Give the shortest steps to reproduce it, what you expected and what happened.
+- **BROKEN.** The change fails its promise, breaks the build or startup, or damages something else. For a failed build or start, the rule above decides. Give the shortest steps to reproduce it, what you expected and what happened.
 - **UNVERIFIED.** You could not exercise the product or an essential part of the promise and found no confirmed fault in scope. Name what blocked it and what would unblock it.
 
 With no change to judge, apply the same verdicts to the main journey. If a confirmed fault in scope and a blocked part both apply, the verdict is BROKEN and the report names what was not exercised.
