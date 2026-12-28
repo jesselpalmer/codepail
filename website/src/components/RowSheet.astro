@@ -11,7 +11,7 @@ import PromptLine from './PromptLine.astro';
 import type { Demo } from '../lib/demos.ts';
 import { tryPrompt } from '../lib/content.ts';
 import { getRepository, type Skill } from '../lib/repo/index.ts';
-import { installerCommand } from '../lib/readme-content.ts';
+import { nodeRequirement, skillsCliCommand } from '../lib/readme-content.ts';
 
 interface Props {
   skill: Skill;
@@ -40,8 +40,8 @@ const example = tryPrompt(repo, skill);
       <div>
         <dt>Install just this one</dt>
         <dd>
-          <CommandBlock lines={installerCommand(skill.name)} what={`the install command for ${skill.name}`} />
-          <p class="quiet">{skill.installs.length === 0 ? 'Links this skill and nothing else.' : <>Also links {skill.installs.map((name, i) => <>{i === 0 ? '' : i === skill.installs.length - 1 ? ' and ' : ', '}<code>{name}</code></>)}, which it needs.</>}</p>
+          <CommandBlock lines={skillsCliCommand(skill)} what={`the install command for ${skill.name}`} />
+          <p class="quiet">{skill.installs.length === 0 ? 'Installs this skill and nothing else.' : <>Also installs {skill.installs.map((name, i) => <>{i === 0 ? '' : i === skill.installs.length - 1 ? ' and ' : ', '}<code>{name}</code></>)}, which it needs.</>} Needs {nodeRequirement()}. <a href="/start#ways">Other ways to install</a></p>
         </dd>
       </div>
     </dl>

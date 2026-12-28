@@ -73,7 +73,7 @@ const { author } = site;
           <ul class="foot-links">
             <li><Ext href={repoUrl}>Repository</Ext></li>
             <li><Ext href={issueChooserUrl}>Report a problem</Ext></li>
-            <li><Ext href={changelogUrl}>Changelog</Ext></li>
+            {changelogUrl !== null && <li><Ext href={changelogUrl}>Changelog</Ext></li>}
             <li><Ext href={securityReportUrl}>Report a vulnerability</Ext></li>
             <li><Ext href={sourceUrl('install.py')}><code>install.py</code></Ext></li>
             <li><Ext href={sourceUrl('skills', 'tree')}><code>skills/</code></Ext></li>

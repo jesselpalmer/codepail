@@ -414,7 +414,7 @@ skills:
         source: tests/backlog.md
     needs:
     - Read access to the tracker, plus the project's issue templates, labels and conventions where they exist.
-    - 'For writes: the reconcile skill from the same installation, which the installer adds. If it is unavailable or incompatible, backlog stays read-only.'
+    - 'For writes: the reconcile skill from the same installation, which the install command on this page includes. If it is unavailable or incompatible, backlog stays read-only.'
     needsEvidence:
     - quote: Inspect issue templates, contribution guidance, representative tickets, labels and their definitions, milestones, project fields, and relationship conventions.
       source: skills/backlog/SKILL.md
@@ -501,7 +501,7 @@ skills:
         quote: Keep early exploration, narrow questions, and technical proposals proportionate.
         source: skills/design/SKILL.md
     needs:
-    - The panel skill from the same installation, which the installer adds, and an agent that can start subagents for the independent review. If review is skipped, incomplete or blocked you still get the draft, labeled with its status and gaps.
+    - The panel skill from the same installation, which the install command on this page includes, and an agent that can start subagents for the independent review. If review is skipped, incomplete or blocked you still get the draft, labeled with its status and gaps.
     - Read access to relevant context, such as existing flows, components, contracts, tests and prior decisions.
     - 'For a UI handoff: a way to render and inspect the mockups and prototype. If a format, tool or permission is unavailable it returns the closest usable draft and says exactly what is unverified.'
     needsEvidence:
@@ -775,7 +775,7 @@ skills:
         quote: A review-only request ends with a report and permits no implementation or remote writes.
         source: skills/deliver/SKILL.md
     needs:
-    - The panel, prune and test-drive skills from the same installation, which the installer adds. If the review protocol is missing or incompatible, delivery is held. If test-drive is missing or incompatible, delivery continues and the report says so.
+    - The panel, prune and test-drive skills from the same installation, which the install command on this page includes. If the review protocol is missing or incompatible, delivery is held. If test-drive is missing or incompatible, delivery continues and the report says so.
     - A Git repository and Git worktrees. New work gets a unique branch and a dedicated worktree.
     - 'For remote delivery: access to the repository host. Repository rules, protections and required approvals still apply.'
     - A restricted, disposable environment for running untrusted code. If required checks cannot run safely, the item is held.
@@ -913,7 +913,7 @@ skills:
         source: skills/coordinate/SKILL.md
     needs:
     - A goal or a backlog. No ticket is required.
-    - The deliver, panel and prune skills from the same installation, which the installer adds. If the chain is incomplete or incompatible, delivery pauses. It also adds test-drive, which each item continues without if it is missing or incompatible.
+    - The deliver, panel and prune skills from the same installation, which the install command on this page includes. If the chain is incomplete or incompatible, delivery pauses. It also adds test-drive, which each item continues without if it is missing or incompatible.
     - An agent that can start subagents. Without them the lead implements ready items one at a time, and each item stops before any stage that needs a clean review, unless the project's own review process supplies independent reviewers before the change is pushed.
     - 'For remote delivery: access to the repository host. Deliver''s preflight runs early for the whole queue.'
     needsEvidence:
@@ -1037,7 +1037,7 @@ skills:
         source: skills/do-the-things/SKILL.md
     needs:
     - A goal, or enough project evidence to infer one. If choices would materially change what ships, it gathers evidence and asks first.
-    - Its prerequisite skills from the same installation, which the installer adds. A missing or incompatible step is skipped and the actions that depend on it are held.
+    - Its prerequisite skills from the same installation, which the install command on this page includes. A missing or incompatible step is skipped and the actions that depend on it are held.
     - Whatever coordinate and deliver need for the selected work, including an agent that can start subagents for independent review.
     - No tracker is required. Without one it uses available requirements and code evidence.
     needsEvidence:
@@ -1251,7 +1251,7 @@ skills:
     - A project with an existing test framework. It works with or without a coverage report.
     - A Git repository for a standalone change, which gets a dedicated task branch and worktree.
     - Isolation for untrusted code, away from credentials, live services and user data.
-    - 'For routed work: the triage, deliver, coordinate, panel, ci and wrap skills from the same installation, which the installer adds. If a required step is unavailable, that step and anything depending on it are held.'
+    - 'For routed work: the triage, deliver, coordinate, panel, ci and wrap skills from the same installation, which the install command on this page includes. If a required step is unavailable, that step and anything depending on it are held.'
     needsEvidence:
     - quote: The skill works with or without a coverage report.
       source: README.md
@@ -1471,7 +1471,7 @@ skills:
         source: skills/ci/SKILL.md
     needs:
     - Read access to the CI provider through an integration or a CLI. With limited access it works from the evidence you supply and names what is missing.
-    - 'For repairs: the coordinate, deliver and panel skills from the same installation, which the installer adds. Prune is required only for cleanup or actions that could trigger deletion.'
+    - 'For repairs: the coordinate, deliver and panel skills from the same installation, which the install command on this page includes. Prune is required only for cleanup or actions that could trigger deletion.'
     - Disposable isolation for running untrusted code. When execution is unsafe it falls back to static evidence.
     needsEvidence:
     - quote: Use the available provider integration or CLI with read access. If access is limited, use supplied evidence and name what is missing.
@@ -1615,7 +1615,7 @@ skills:
     - A repository with manifests and lockfiles. They are read locally before any lookup.
     - An approved advisory source. A lookup that would disclose your package inventory needs approval for that data and destination.
     - A disposable isolated environment for any command that could load untrusted code. Without safe execution it falls back to static evidence.
-    - 'For repairs: the coordinate, deliver, panel and prune skills from the same installation, which the installer adds. If one is missing or incompatible it finishes the audit and stops before repairs. Repairs continue without test-drive, which the installer also adds. Audits work independently.'
+    - 'For repairs: the coordinate, deliver, panel and prune skills from the same installation, which the install command on this page includes. If one is missing or incompatible it finishes the audit and stops before repairs. Repairs continue without test-drive, which that command also includes. Audits work independently.'
     needsEvidence:
     - quote: Read manifests and locks locally before lookups.
       source: skills/deps/SKILL.md
@@ -1723,7 +1723,7 @@ skills:
         source: tests/release.md
     needs:
     - Read access to project policy, recent releases, manifests, automation and live destinations.
-    - 'For preparation and review: the deliver and panel skills from the same installation, which the installer adds. If they are unavailable it finishes independent inspection and holds dependent work.'
+    - 'For preparation and review: the deliver and panel skills from the same installation, which the install command on this page includes. If they are unavailable it finishes independent inspection and holds dependent work.'
     - 'For publication: your specific authorization for each effect and destination, plus a current CLEAN review of the complete release.'
     - A disposable environment for untrusted execution, with no secrets or publishing authority.
     needsEvidence:
@@ -1825,7 +1825,7 @@ skills:
         source: skills/wrap/SKILL.md
     needs:
     - Only the current session. It works outside Git and with partial history.
-    - 'For cleanup: the prune skill from the same installation, which the installer adds. If it is missing or incompatible, cleanup is skipped and you still get the handoff.'
+    - 'For cleanup: the prune skill from the same installation, which the install command on this page includes. If it is missing or incompatible, cleanup is skipped and you still get the handoff.'
     needsEvidence:
     - quote: A handoff also works outside Git or with partial history.
       source: skills/wrap/SKILL.md
@@ -1932,7 +1932,7 @@ skills:
     needs:
     - A Git repository. If the request and context do not make clear which one, it asks before any live reads.
     - 'For remote branches: access to the host, and a deletion that can be bound to the exact verified commit. If any safeguard is unavailable, the branch is skipped.'
-    - 'For local branches: trusted Git with the files backend and configured reference transaction hooks (tested on Git 2.54), plus exclusive control across all linked checkouts and writers. If exclusion cannot be established, local deletion is held, unless you named the branch and nothing is using the repository. The report then says which race remained.'
+    - 'For local branches: Python 3, and trusted Git with the files backend and configured reference transaction hooks (tested on Git 2.54), plus exclusive control across all linked checkouts and writers. If exclusion cannot be established, local deletion is held, unless you named the branch and nothing is using the repository. The report then says which race remained.'
     needsEvidence:
     - quote: If none is clear, ask which repository before any live reads.
       source: skills/prune/SKILL.md

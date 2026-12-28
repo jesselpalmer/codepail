@@ -41,8 +41,11 @@ export const cloneUrl = `${repoUrl}.git`;
 export const securityReportUrl = `${repoUrl}/security/advisories/new`;
 /** The issue form chooser: the forms in .github/ISSUE_TEMPLATE, with blank issues turned off. */
 export const issueChooserUrl = `${repoUrl}/issues/new/choose`;
-/** The changelog on main, not pinned to a commit, so it always shows the newest release. */
-export const changelogUrl = `${repoUrl}/blob/main/CHANGELOG.md`;
+/**
+ * The changelog on main, not pinned to a commit, so it always shows the newest release. Null before
+ * the first release, when the changelog has no entries: pages then leave the link out.
+ */
+export const changelogUrl = site.release === null ? null : `${repoUrl}/blob/main/CHANGELOG.md`;
 
 /** The issue forms in .github/ISSUE_TEMPLATE that the site links to. */
 export type IssueForm = '1-bug.yml' | '2-skill-misfire.yml' | '3-agent-compatibility.yml' | '4-request.yml';

@@ -86,9 +86,9 @@ test.describe('the agent choice for example prompts', () => {
     await page.goto('/');
     await page.locator('.proc .syn-in[value="dollar"]').check();
     await expect(page.locator('#site-live')).toHaveText('Example prompts now start with a dollar sign, for Codex.');
-    await expect(page.locator('#cover-first')).toHaveText(/^\$prune\b/, { useInnerText: true });
-    await page.getByRole('button', { name: 'Copy step 3, the first prompt' }).click();
-    expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(/^\$prune\b/);
+    await expect(page.locator('#cover-first')).toHaveText(/^\$codepail:prune\b/, { useInnerText: true });
+    await page.getByRole('button', { name: 'Copy the first prompt' }).click();
+    expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(/^\$codepail:prune\b/);
     // Every prompt that is not a record of what was typed follows the choice.
     await expect(page.locator('.prompt .syn-slash').filter({ visible: true })).toHaveCount(0);
     // The choice holds on the next page, where it has no switch, and after a reload.

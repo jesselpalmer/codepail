@@ -73,7 +73,7 @@ You don't need Python to install Codepail. Most agents can install it from this 
 | Gemini CLI | [`gemini skills install`](#install-with-gemini-cli) | Installed; running a skill not yet checked |
 | Antigravity, Grok Build, OpenCode and other agents | [The skills CLI](#install-with-the-skills-cli) or `npx codepail`, which need Node.js | Installed; not yet checked in these agents |
 | Most agents, with the GitHub CLI | [`gh skill install`](#install-with-the-github-cli) | Not yet checked |
-| Any agent on macOS or Linux | [The installer script](#install-with-the-installer-script), which needs Python | Installed, and a skill ran in three agents (see [Compatibility](#compatibility)) |
+| Any agent on macOS or Linux | [The installer script](#install-with-the-installer-script), which needs Python | Installed; [Compatibility](#compatibility) lists the agents a skill ran in |
 
 Codepail isn't listed in any marketplace or directory yet, such as Anthropic's plugin directory, skills.sh, or the Antigravity and Grok Build marketplaces, so you can't find it by searching in your agent. Listings are planned for the first release. Until then, the commands below install straight from this repository.
 
@@ -158,7 +158,7 @@ copilot plugin marketplace add jesselpalmer/codepail
 copilot plugin install codepail@codepail
 ```
 
-Start a new session afterwards. In Codex, you can also add the marketplace and then pick the plugin from `/plugins`, which hasn't been checked yet. To update, run `codex plugin marketplace upgrade codepail` and then `codex plugin add codepail@codepail` again, or `copilot plugin update codepail`. To remove the plugin, run `codex plugin remove codepail@codepail` and `codex plugin marketplace remove codepail`, or `copilot plugin uninstall codepail` and `copilot plugin marketplace remove codepail`.
+Start a new session afterwards. In Codex, the plugin puts its name in front of each skill, so type `$codepail:prune` instead of `$prune`. You can also add the marketplace and then pick the plugin from `/plugins`, which hasn't been checked yet. To update, run `codex plugin marketplace upgrade codepail` and then `codex plugin add codepail@codepail` again, or `copilot plugin update codepail`. To remove the plugin, run `codex plugin remove codepail@codepail` and `codex plugin marketplace remove codepail`, or `copilot plugin uninstall codepail` and `copilot plugin marketplace remove codepail`.
 
 Use the plugin or skills in `~/.agents/skills`, not both, so each skill is listed once. On 2026-12-21, Codex CLI 0.179.0 and Copilot CLI 1.0.129 each installed the plugin from this repository in a fresh home folder, Copilot reporting all 17 skills, and updated and removed it. Running a skill through either plugin, and the Codex app, haven't been checked yet. If the skills don't appear, use [the skills CLI](#install-with-the-skills-cli) instead, and please report it with the [agent compatibility form](https://github.com/jesselpalmer/codepail/issues/new?template=3-agent-compatibility.yml).
 
@@ -253,17 +253,17 @@ Every skill follows the [Agent Skills specification](https://agentskills.io/spec
 
 | Agent | Skills appear | Read-only skill runs | Subagent tool | Checked |
 | --- | --- | --- | --- | --- |
-| Codex CLI 0.162.1 | All 17 | `prune` | `spawn_agent` | 2026-12-14 |
-| GitHub Copilot CLI 1.0.103 | All 17 | `prune` | `task` | 2026-12-14 |
-| Claude Code 2.1.336 | All 17 | `prune` | `Agent` | 2026-12-14 |
-| Gemini CLI 0.73.0 | All 17 | Not checked (needs a paid API key) | Not checked (needs a paid API key) | 2026-12-14 |
-| Antigravity CLI 1.5.31 | All 17 | Not completed in headless mode (see below) | `invoke_subagent` | 2026-12-14 |
+| Codex CLI 0.162.1 | All 18 | `prune` | `spawn_agent` | 2026-12-28 |
+| GitHub Copilot CLI 1.0.103 | All 18 | `prune` | `task` | 2026-12-28 |
+| Claude Code 2.1.354 | All 18 | `prune` | `Agent` | 2026-12-28 |
+| Gemini CLI 0.73.0 | All 18 | Not checked (needs a paid API key) | Not checked (needs a paid API key) | 2026-12-28 |
+| Antigravity CLI 1.6.4 | All 18 | `prune` | `invoke_subagent` | 2026-12-28 |
 | Antigravity IDE | Not yet checked | Not yet checked | Not yet checked | |
 | Grok Build | Not yet checked | Not yet checked | Not yet checked | |
 
 Codex lists a skill twice when both a project's `.agents/skills` and `~/.agents/skills` contain it. Claude Code, Copilot, Gemini CLI and Antigravity CLI listed each skill once in these checks, even with copies in several folders. Grok Build also reads `~/.claude/skills`, so it may list each skill twice when the installer has also linked into that folder. Gemini CLI loads a project's own skills only in folders you trust, but always loads `~/.agents/skills`. Since June 2026, Gemini CLI needs a paid Gemini API key or a Code Assist Standard or Enterprise license. Personal Google accounts use Antigravity CLI instead.
 
-Agents that ask before running commands, such as Claude Code, Copilot CLI and Gemini CLI, can stop for approval at the Git commands a skill runs, even in read-only skills like `prune`. Claude Code runs plain read-only Git commands in your working folders without asking, but asks about other forms, such as a `cd` into another folder before Git. To skip the prompts, allow each read-only form you see in that agent's permission settings, such as `git --no-optional-locks status`. Avoid a rule that allows all of `git`, which would also allow deleting branches. Run skills in Antigravity CLI's interactive mode. Its headless mode (`agy -p`) can't ask for permission, so it ends a run at the first command it isn't already allowed to run.
+Agents that ask before running commands, such as Claude Code, Copilot CLI and Gemini CLI, can stop for approval at the Git commands a skill runs, even in read-only skills like `prune`. Claude Code runs plain read-only Git commands in your working folders without asking, but asks about other forms, such as a `cd` into another folder before Git. To skip the prompts, allow each read-only form you see in that agent's permission settings, such as `git --no-optional-locks status`. Avoid a rule that allows all of `git`, which would also allow deleting branches. In the checks above, Claude Code and Copilot CLI also refused `prune`'s helper script, and the skill finished with other read-only checks. Antigravity CLI's headless mode (`agy -p`) can't ask for permission. `prune` finished there in version 1.6.4 with its automatic permission mode on. In version 1.5.31 the run ended at the first command that wasn't already allowed, so use the interactive mode if you keep stricter settings.
 
 The `codepail` plugin was checked separately on 2026-12-20: Claude Code 2.1.336, loading it with `--plugin-dir`, listed all 17 skills as `codepail:<skill>` and ran `/codepail:prune` headless, which returned the read-only inventory. Installing and removing it from the marketplace was checked the same day with Claude Code 2.1.353 and Codex CLI 0.179.0, and on 2026-12-21 with Codex CLI 0.179.0 and Copilot CLI 1.0.129, without running a skill.
 

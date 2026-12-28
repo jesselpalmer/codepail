@@ -3,7 +3,7 @@ import path from 'node:path';
 import { describe, expect, test } from 'vitest';
 import { getRepository } from '../../src/lib/repo/index.ts';
 import { readText } from '../../src/lib/repo/files.ts';
-import { guideCommands, guideSentences, INSTALLER_HEADING, installerCommand, readmeCommandLines } from '../../src/lib/readme-content.ts';
+import { agentInstalls, guideCommands, guideSentences, INSTALLER_HEADING, installerCommand, readmeCommandLines, skillsCliCommand } from '../../src/lib/readme-content.ts';
 import { invocationsFor } from '../../src/lib/invocation.ts';
 import { cloneUrl, site } from '../../src/site.ts';
 
@@ -11,7 +11,25 @@ const repo = getRepository();
 const readme = readText(repo.root, 'README.md');
 
 describe('commands the site offers match the README', () => {
-  test('the install commands on the home page are the README install block', () => {
+  test("the home page's install commands need no Python and are the README's, for each agent", () => {
+    expect(agentInstalls().map(({ agent, lines }) => [agent, ...lines])).toEqual([
+      ['Claude Code', 'claude plugin marketplace add jesselpalmer/codepail', 'claude plugin install codepail@codepail'],
+      ['Codex CLI', 'codex plugin marketplace add jesselpalmer/codepail', 'codex plugin add codepail@codepail'],
+      ['GitHub Copilot CLI', 'copilot plugin marketplace add jesselpalmer/codepail', 'copilot plugin install codepail@codepail'],
+      ['Gemini CLI', 'gemini skills install https://github.com/jesselpalmer/codepail.git --path skills'],
+      ['Antigravity and most others', 'npx codepail'],
+    ]);
+    expect(agentInstalls().at(-1)?.needs).toMatch(/^Node\.js \d/);
+  });
+
+  test('the command for one skill names the skills it needs, as the README says to with the skills CLI', () => {
+    const deliver = repo.byName.get('deliver');
+    if (deliver === undefined) throw new Error('deliver is missing');
+    expect(readme).toContain(`\`${skillsCliCommand(deliver)}\``);
+    expect(skillsCliCommand({ name: 'prune', installs: [] })).toBe('npx skills add jesselpalmer/codepail -g --skill prune');
+  });
+
+  test('the installer commands on Get started are the README install block', () => {
     expect(readmeCommandLines(INSTALLER_HEADING)).toEqual([`git clone ${cloneUrl}`, `cd ${site.repo.name}`, 'python3 install.py']);
   });
 

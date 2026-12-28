@@ -12,11 +12,14 @@ interface Props {
   skill: string;
   text?: string | undefined;
   id?: string | undefined;
+  /** The plugin the skill came from in Codex, which goes in front of the skill's name there. */
+  codexPlugin?: string | undefined;
   fixed?: '/' | '$' | 'name' | undefined;
 }
 
-const { skill, text = '', id, fixed } = Astro.props;
+const { skill, text = '', id, codexPlugin, fixed } = Astro.props;
 const tail = text === '' ? '' : ` ${text}`;
+const dollarName = codexPlugin === undefined ? skill : `${codexPlugin}:${skill}`;
 const byName = text === '' ? '.' : `: ${text}`;
 ---
 
@@ -26,6 +29,6 @@ const byName = text === '' ? '.' : `: ${text}`;
   ) : fixed !== undefined ? (
     <code class="prompt" id={id}><b>{fixed}{skill}</b><KeepWhole text={tail} /></code>
   ) : (
-    <code class="prompt" id={id}><span class="syn syn-slash"><b>/{skill}</b><KeepWhole text={tail} /></span><span class="syn syn-dollar" data-md="skip"><b>${skill}</b><KeepWhole text={tail} /></span><span class="syn syn-name" data-md="skip">Use the <b>{skill}</b> skill<KeepWhole text={byName} /></span></code>
+    <code class="prompt" id={id}><span class="syn syn-slash"><b>/{skill}</b><KeepWhole text={tail} /></span><span class="syn syn-dollar" data-md="skip"><b>${dollarName}</b><KeepWhole text={tail} /></span><span class="syn syn-name" data-md="skip">Use the <b>{skill}</b> skill<KeepWhole text={byName} /></span></code>
   )
 }

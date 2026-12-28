@@ -24,7 +24,7 @@ const repo = getRepository();
 // The first prompt must change nothing, which is what the step's note promises.
 const first = skillByName(repo, 'prune');
 if (first.catalog.reach !== 'reads' && first.catalog.reach !== 'asks') {
-  throw new Error(`The cover's first prompt runs ${first.name}, which is no longer read-only by default. Pick a read-only skill.`);
+  throw new Error(`Get started's first prompt runs ${first.name}, which is no longer read-only by default. Pick a read-only skill.`);
 }
 const install = readmeCommandLines(INSTALLER_HEADING);
 const steps = [

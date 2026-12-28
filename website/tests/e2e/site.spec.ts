@@ -508,7 +508,7 @@ test.describe('without JavaScript', () => {
 
   test('commands are readable', async ({ page }) => {
     await page.goto('/');
-    await expect(page.locator('.proc pre').first()).toContainText('python3 install.py --dry-run');
+    await expect(page.locator('.proc pre').first()).toContainText('claude plugin install codepail@codepail');
   });
 
   test('no page shows a button that would do nothing', async ({ page }) => {
