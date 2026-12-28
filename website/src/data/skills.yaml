@@ -684,7 +684,7 @@ skills:
     - skill: prune
       basis: editorial
   deliver:
-    reviewed: '57aa9901ff04'
+    reviewed: 'a95bba950e42'
     job: build
     line: 'Take one change through tests, independent review and a PR.'
     reach: publishes
@@ -801,7 +801,7 @@ skills:
     - prompt: deliver Just watch CI and report
       source: tests/workflows.md
       stopsEarly:
-        quote: For observation alone, such as “just watch CI and report”, do only this and return.
+        quote: For observation alone, do only this and return.
         source: skills/deliver/SKILL.md
     output: 'A report at every stopping point: the test results and proof, with the actual UI captures embedded or linked, then the outcome, reviewed and integrated revisions, checks, review process and status, any unreviewed commit, exceptions, PR link and cleanup. It also gives the private record location, surviving deliverables, verified removals, retained paths and refs, blockers and the next action.'
     outputEvidence:
