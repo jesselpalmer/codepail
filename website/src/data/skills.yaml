@@ -1288,7 +1288,7 @@ skills:
     - skill: triage
       basis: prerequisite
   test-drive:
-    reviewed: '107d0f2d93bf'
+    reviewed: '72f462091dfe'
     job: check
     line: 'Run the real product and try to break the change.'
     reach: asks
@@ -1349,11 +1349,11 @@ skills:
         quote: Name a new one `verify` and put it in the skill folder the project already uses, next to the package it covers.
         source: skills/test-drive/SKILL.md
     needs:
-    - A project your agent can build and start, or instructions for doing so. If it does not start, the verdict is UNVERIFIED.
+    - A project your agent can build and start, or instructions for doing so. A build or startup failure that the change caused or promised to fix is BROKEN. If an unrelated older fault, missing prerequisite or unknown cause blocks the run, the verdict is UNVERIFIED. With no change to judge, a failure that repeats after the documented setup is BROKEN, even when its cause is unclear.
     - Something to drive it with, such as a shell, a browser or a simulator, depending on the product.
     - For products that store data or call other services, a way to run a disposable instance with sample data, kept apart from your own local databases, app data and installed copies.
     needsEvidence:
-    - quote: If it still fails, report the command and the error, and give the verdict UNVERIFIED.
+    - quote: Report BROKEN when the failure repeats from a clean start and the change caused it, including by adding a prerequisite it does not document, or when the change promised a working build or start and a fault it introduced or set out to fix still prevents it, even with a different error.
       source: skills/test-drive/SKILL.md
     - quote: Choose the route closest to what users touch
       source: skills/test-drive/SKILL.md
@@ -1382,8 +1382,8 @@ skills:
       - UNVERIFIED
       meanings:
         WORKS: The promised behavior ran, and no attempt exposed a fault in the change.
-        BROKEN: The change fails its promise or damages something else.
-        UNVERIFIED: The product did not start, or an essential part of the promise could not be exercised.
+        BROKEN: The change fails its promise, breaks the build or startup, or damages something else.
+        UNVERIFIED: You could not exercise the product or an essential part of the promise and found no confirmed fault in scope.
     related:
     - skill: deliver
       basis: installs this skill

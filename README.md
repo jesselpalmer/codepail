@@ -366,7 +366,7 @@ If you installed the original standalone skill, rerun `python3 install.py covera
 
 ### Test drive
 
-Run `test-drive` to check a change in the running product instead of trusting the tests alone. It follows the project's own `verify` or run instructions when there are some, and otherwise works out how to start the website, CLI, service, library or app. Then it tries to break the change and reports **WORKS**, **BROKEN** or **UNVERIFIED** with the steps it ran. If the product doesn't start, the change stays unverified. It reports faults without fixing them.
+Run `test-drive` to check a change in the running product instead of trusting the tests alone. It follows the project's own `verify` or run instructions when there are some, and otherwise works out how to start the website, CLI, service, library or app. Then it tries to break the change and reports **WORKS**, **BROKEN** or **UNVERIFIED** with the steps it ran. **BROKEN** also covers a build or startup failure that the change caused or promised to fix. The verdict stays **UNVERIFIED** when a missing prerequisite, an unrelated older fault or an unclear cause prevents verification. With no change to judge, a failure that repeats after the documented setup is **BROKEN**, even when its cause is unclear. It reports faults without fixing them.
 
 ```text
 test-drive Confirm the double-submit fix.
