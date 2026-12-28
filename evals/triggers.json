@@ -42,7 +42,7 @@
     {"skill": "do-the-things", "query": "just take care of the 1.0 milestone end to end: figure out which open issues are already done, ship what still matters for 1.0, merge what's ready and clean up after"},
     {"skill": "do-the-things", "query": "Figure out what still needs doing for the pilot from our issues and roadmap, then get it built and merged, and tell me where things stand when you're done"},
 
-    {"skill": "panel", "query": "Have independent reviewers assess these skill files from several perspectives and report their verdicts."},
+    {"skill": "panel", "query": "Our agent instructions say 'Always run the tests twice.' Have independent reviewers assess that rule from several perspectives and report their verdicts."},
     {"skill": "panel", "query": "Get three independent reviewers to look at this migration plan and tell me where they disagree"},
     {"skill": "panel", "query": "I want a panel review of PR 301 from fresh eyes, security and performance especially. Read-only."},
     {"skill": "panel", "query": "have multiple independent subagents review my SKILL.md and give a verdict with evidence"},
@@ -95,7 +95,7 @@
     {"skill": "wrap", "query": "Write a handoff so I can pick this up tomorrow: progress, which checks ran, loose ends"},
     {"skill": "wrap", "query": "I'm done for the day. Clean up the branches you created this session and give me a summary"},
 
-    {"skill": null, "query": "Review the instructions in these skill files and tell me what to improve."},
+    {"skill": null, "query": "One line in our agent instructions says 'Always run the tests twice.' Is that clear enough? Suggest better wording."},
     {"skill": null, "query": "What does git rebase --onto do? Give me an example."},
     {"skill": null, "query": "Write a Python function that parses ISO 8601 durations like PT1H30M"},
     {"skill": null, "query": "Explain the difference between unit, integration and end-to-end tests"},
