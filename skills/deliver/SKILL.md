@@ -64,7 +64,7 @@ Before running project code, inspect the candidate, scripts, configuration, and 
 
 ### Freeze the verification cycle
 
-Pin the base, head, integration tree, build inputs and remaining checks through review and interruptions. Isolate moving refs. Log upstream changes and finish the cycle before refreshing. Until then run the helper’s `revisions` without `--target`, because it reports a moved target as `differs`. On an explicit immediate refresh or invalid assumptions, preserve partial results and restart affected work on the new pair. A changed head restarts verification and review. Stop unsafe work.
+Pin the base, head, integration tree, build inputs and remaining checks through review and interruptions. Isolate moving refs. Log upstream changes and finish the cycle before refreshing. Until then run the helper’s `revisions` without `--target`, because that reports a moved target as `differs`. On an explicit immediate refresh or invalid assumptions, preserve partial results and restart affected work on the new pair. A changed head restarts verification and review, except as the project’s own review process below allows. Stop unsafe work.
 
 Batch related fixes. Test interactions and shared outputs. Component passes cannot replace integrated checks and fresh independent review. **Revalidate the revision** before advancing or claiming currency.
 
