@@ -51,7 +51,7 @@ demos:
           items:
             - macOS and case-insensitive disks. The two letter-case tests were skipped in every run.
         - label: Next
-          text: Nothing was changed. Ask for the tests and the skill adds them through a reviewed local change.
+          text: Nothing was changed. Ask for the tests and the skill adds them through a reviewed local change. Tests for all nine were added to the project after this run.
     steps:
       - n: 18
         name: Run the suite in a disposable copy

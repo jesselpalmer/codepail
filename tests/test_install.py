@@ -237,6 +237,35 @@ class InstallerTests(unittest.TestCase):
         self.refused("deliver", message=f"Missing workflow version in {file}")
         self.assertFalse(self.dest.parent.exists())
 
+    def test_workflow_version_counts_only_in_the_header(self):
+        file = self.repo / "skills/panel/SKILL.md"
+        line = '  workflow-version: "3"\n'
+        text = file.read_text(encoding="utf-8")
+        self.assertIn(line, text)
+        file.write_text(text.replace(line, "") + "\n" + line, encoding="utf-8")
+        self.refused("panel", message=f"Missing workflow version in {file}")
+        file.write_text(text.replace(line, "#" + line), encoding="utf-8")
+        self.refused("panel", message=f"Missing workflow version in {file}")
+        self.assertFalse(self.dest.parent.exists())
+
+    def test_missing_or_redirected_skill_file_is_refused(self):
+        file = self.repo / "skills/panel/SKILL.md"
+        outside = self.home / "outside.md"
+        file.rename(outside)
+        self.refused("panel", message=f"Expected a regular file in this checkout at {file}")
+        file.symlink_to(outside)
+        self.refused("panel", message=f"Expected a regular file in this checkout at {file}")
+        self.assertFalse(self.dest.parent.exists())
+
+    def test_installer_runs_through_a_link_to_the_checkout(self):
+        alias = self.home / "checkout link"
+        alias.symlink_to(self.repo, target_is_directory=True)
+        self.cli("panel", repo=alias)
+        self.assertLinked(self.dest, ["panel"])
+
+    def test_help_prints_usage(self):
+        self.assertIn("usage: ", self.cli("--help"))
+
     def test_skill_file_that_cannot_be_checked_is_not_called_missing(self):
         agents = self.repo / "skills/panel/agents"
         file = agents / "openai.yaml"
@@ -564,6 +593,11 @@ class InstallerTests(unittest.TestCase):
         self.cli("--agent", "all", "panel")
         self.assertLinked(self.antigravity_dest, ["panel"])
 
+    def test_all_agents_on_a_fresh_home(self):
+        self.cli("--agent", "all", "panel")
+        for folder in (self.dest, self.claude_dest, self.antigravity_dest):
+            self.assertLinked(folder, ["panel"])
+
     def test_requested_agent_is_not_labelled_detected(self):
         self.claude_dest.parent.mkdir()
         output = self.cli("--agent", "claude", "panel")
@@ -617,6 +651,23 @@ class InstallerTests(unittest.TestCase):
         self.assertLinked(first, ["panel"])
         self.assertLinked(self.home / "a/b/skills/panel/extra", ["panel"])
         self.assertEqual(sorted(p.name for p in (self.repo / "skills/panel").iterdir()), ["SKILL.md", "agents"])
+
+    def test_dot_dot_after_an_existing_link_is_resolved_by_name(self):
+        elsewhere = self.home / "elsewhere/deep"
+        elsewhere.mkdir(parents=True)
+        (self.home / "x").symlink_to(elsewhere, target_is_directory=True)
+        self.cli("panel", "--into", "~/x/../other/skills")
+        self.assertLinked(self.home / "other/skills", ["panel"])
+        self.assertFalse((self.home / "elsewhere/other").exists())
+
+    def test_folder_inside_a_linked_skills_folder_is_refused(self):
+        shared = self.home / "shared"
+        shared.mkdir()
+        self.claude_dest.parent.mkdir()
+        self.claude_dest.symlink_to(shared, target_is_directory=True)
+        self.refused("panel", "--into", str(shared / "sub"), message=f"is inside {self.claude_dest}")
+        self.assertEqual(list(shared.iterdir()), [])
+        self.assertFalse(self.dest.exists())
 
     def test_folder_that_would_pass_through_a_new_link_is_refused(self):
         # Calling install() directly skips the .. resolution in skill_folders(), so .. stands in
@@ -778,6 +829,28 @@ class InstallerTests(unittest.TestCase):
             self.assertEqual(install.detect_agents(self.home), (["antigravity"], {"claude": claude}))
             with self.assertRaisesRegex(ValueError, f"because {re.escape(str(claude))} is not writable"):
                 self.run_install(["panel"], [self.dest, self.claude_dest], dry_run=True)
+
+    def test_settings_folder_that_can_be_searched_but_not_read_is_unreadable(self):
+        claude = self.claude_dest.parent
+        claude.mkdir()
+        real_access = os.access
+        with patch.object(
+            install.os, "access", lambda path, mode: not (path == claude and mode & os.R_OK) and real_access(path, mode)
+        ):
+            self.assertEqual(install.detect_agents(self.home), ([], {"claude": claude}))
+
+    def test_existing_unwritable_skills_folder_writes_nothing(self):
+        self.claude_dest.mkdir(parents=True)
+        real_access = os.access
+        with patch.object(
+            install.os,
+            "access",
+            lambda path, mode: not (path == self.claude_dest and mode & os.W_OK) and real_access(path, mode),
+        ):
+            for dry_run in (False, True):
+                with self.assertRaisesRegex(ValueError, f"because {re.escape(str(self.claude_dest))} is not writable"):
+                    self.run_install(["panel"], [self.dest, self.claude_dest], dry_run=dry_run)
+        self.assertFalse(self.dest.exists())
 
     def test_any_readable_settings_folder_detects_the_agent(self):
         config, legacy = self.home / ".gemini/config", self.home / ".gemini/antigravity"
