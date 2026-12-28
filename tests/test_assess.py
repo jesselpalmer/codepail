@@ -1,11 +1,14 @@
 """Check that the cleanup assessment finds every reason to keep something, and changes nothing."""
 
+import hashlib
 import json
 import os
+import runpy
 import subprocess
 import sys
 import unittest
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from test_delivery import GitCase
@@ -375,6 +378,9 @@ class Assessment(GitCase):
         row = self.assess("--branch", "refs/remotes/origin/pr/5")["candidates"][0]
         self.assertEqual(row["verdict"], "keep")
         self.assertIn("isn't a copy of one branch", " ".join(row["reasons"]))
+        for name in ("origin/pr/5", "refs/remotes/origin/pr/5"):
+            self.assertIn("error", self.assess(target=name, status=3))
+            self.assertIn("error", self.assess("--search", name, status=3))
 
     def test_copies_of_uncertain_origin_are_listed_and_kept(self):
         self.git("update-ref", "refs/remotes/team/fork/topic", self.tip)
@@ -394,6 +400,146 @@ class Assessment(GitCase):
         gone = ("--also-removing", "refs/remotes/origin/master")
         for how in (("--scope", "remote"), ("--branch", "refs/remotes/origin/topic")):
             self.assertEqual(self.verdicts(*how, *gone)["refs/remotes/origin/topic"], "needs-proof")
+
+    def test_every_configured_merge_target_and_remote_copy_counts(self):
+        self.add_remote()
+        self.git("branch", "--track", "reader", "origin/main")
+        self.git("config", "--add", "branch.reader.merge", "refs/heads/topic")
+        self.git("config", "--add", "remote.origin.fetch", "+refs/heads/*:refs/remotes/mirror/*")
+        self.git("update-ref", "refs/remotes/mirror/topic", self.tip)
+        for remote in ("origin", "mirror"):
+            row = self.assess("--branch", f"refs/remotes/{remote}/topic")["candidates"][0]
+            self.assertEqual(row["verdict"], "unknown")
+            self.assertIn("refs/heads/reader tracks it and stays", row["unknown"])
+
+    def test_local_merge_targets_can_use_short_names_in_either_order(self):
+        self.git("branch", "reader")
+        self.git("config", "branch.reader.remote", ".")
+        for first, second in (("main", "topic"), ("topic", "main")):
+            self.git("config", "--replace-all", "branch.reader.merge", first)
+            self.git("config", "--add", "branch.reader.merge", second)
+            row = self.assess("--branch", "refs/heads/topic", "--worktree", self.path)["candidates"][1]
+            self.assertEqual(row["verdict"], "unknown")
+            self.assertIn("refs/heads/reader tracks it and stays", row["unknown"])
+
+    def test_a_root_ref_cannot_be_confused_with_a_same_named_branch(self):
+        self.git("update-ref", "ORIG_HEAD", self.base)
+        self.git("branch", "ORIG_HEAD", self.tip)
+        self.assertIn("ambiguous", self.assess(target="ORIG_HEAD", status=3)["error"])
+        self.assertEqual(self.assess(target="refs/heads/ORIG_HEAD")["target"]["oid"], self.tip)
+
+    def test_a_local_branch_that_another_local_one_tracks(self):
+        self.git("branch", "--track", "child", "topic")
+        topic = "refs/heads/topic"
+        args = ("--branch", topic, "--worktree", self.path)
+        row = self.assess(*args)["candidates"][1]
+        self.assertEqual(row["verdict"], "unknown")
+        self.assertIn("refs/heads/child tracks it and stays", row["unknown"])
+        for how in ("--also-removing", "--branch"):
+            row = self.assess(*args, how, "refs/heads/child")["candidates"][1]
+            self.assertEqual(row["verdict"], "clear")
+            self.assertIn("only after refs/heads/child", " ".join(row["unknown"]))
+
+    def test_a_tracking_branch_that_cannot_go_keeps_its_upstream(self):
+        self.git("branch", "--track", "parent", "main")
+        self.git("branch", "--set-upstream-to=parent", "topic")
+        args = ("--branch", "refs/heads/parent", "--branch", "refs/heads/topic")
+        parent, topic = self.assess(*args)["candidates"]
+        self.assertEqual((parent["verdict"], topic["verdict"]), ("unknown", "keep"))
+        self.assertIn("refs/heads/topic tracks it", " ".join(parent["unknown"]))
+        self.assertEqual(self.verdicts("--scope", "local")["refs/heads/parent"], "unknown")
+
+    def track(self, child, *merges, remote="."):
+        """Set tracking by hand, as a person or another tool can."""
+        self.git("config", f"branch.{child}.remote", remote)
+        for merge in merges:
+            self.git("config", "--add", f"branch.{child}.merge", merge)
+
+    def test_a_chain_of_tracking_branches_holds_every_upstream(self):
+        for name in "abcd":
+            self.git("branch", name)
+        for child, parent in ("ba", "cb", "dc"):
+            self.track(child, f"refs/heads/{parent}")
+        three = [word for name in "abc" for word in ("--branch", f"refs/heads/{name}")]
+        rows = self.assess(*three)["candidates"]
+        self.assertEqual({row["verdict"] for row in rows}, {"unknown"})
+        for row, child in zip(rows, "bcd"):
+            self.assertEqual(row["unknown"], [f"refs/heads/{child} tracks it and stays"])
+        rows = self.assess(*three, "--branch", "refs/heads/d")["candidates"]
+        self.assertEqual({row["verdict"] for row in rows}, {"clear"})
+        for row, child in zip(rows, "bcd"):
+            self.assertIn(f"only after refs/heads/{child}", row["unknown"][0])
+
+    def test_a_tracking_branch_of_unknown_fate_holds_its_upstream(self):
+        for name in ("parent", "child"):
+            self.git("branch", name)
+        self.track("child", "refs/heads/parent")
+        both = ("--branch", "refs/heads/parent", "--branch", "refs/heads/child")
+        self.assertEqual(set(self.verdicts(*both).values()), {"clear"})
+        (self.repo / ".git/logs/refs/heads/child").unlink()
+        parent, child = self.assess(*both)["candidates"]
+        self.assertEqual((parent["verdict"], child["verdict"]), ("unknown", "unknown"))
+        self.assertEqual(parent["unknown"], ["refs/heads/child tracks it and stays"])
+
+    def test_a_tracked_branch_with_its_own_reason_to_stay_is_still_kept(self):
+        self.git("branch", "child")
+        self.track("child", "refs/heads/topic")
+        row = self.assess("--branch", "refs/heads/topic")["candidates"][0]
+        self.assertEqual(row["verdict"], "keep", "its worktree stays")
+        self.assertIn("refs/heads/child tracks it and stays", row["unknown"])
+
+    def test_a_shorthand_merge_from_a_remote_counts(self):
+        self.add_remote()
+        self.git("branch", "child")
+        self.track("child", "topic", remote="origin")
+        row = self.assess("--branch", "refs/remotes/origin/topic")["candidates"][0]
+        self.assertEqual((row["verdict"], row["unknown"]), ("unknown", ["refs/heads/child tracks it and stays"]))
+
+    def test_a_merge_setting_without_a_remote_is_no_upstream(self):
+        self.add_remote()
+        self.git("branch", "child")
+        self.git("config", "branch.child.merge", "refs/heads/topic")
+        for name in ("origin", "up"):
+            with self.subTest(only=name):
+                if name != "origin":
+                    self.git("remote", "rename", "origin", name)
+                self.assertEqual(self.git("for-each-ref", "--format=%(upstream)", "refs/heads/child"), "")
+                self.assertEqual(self.verdicts("--branch", f"refs/remotes/{name}/topic").popitem()[1], "clear")
+
+    def test_another_remote_for_the_same_repository_counts(self):
+        self.add_remote()
+        self.git("remote", "add", "mirror", "short:host.git/")
+        self.git("config", f"url.{self.root}/.insteadOf", "short:")
+        self.git("fetch", "-q", "mirror")
+        elsewhere = self.root / "elsewhere.git"
+        self.git("clone", "-q", "--bare", str(self.host), str(elsewhere))
+        self.git("remote", "add", "elsewhere", str(elsewhere))
+        self.git("fetch", "-q", "elsewhere")
+        self.git("branch", "child")
+        self.track("child", "refs/heads/topic")
+        for remote in ("origin", "mirror", str(self.host), "short:host"):
+            with self.subTest(remote=remote):
+                self.git("config", "branch.child.remote", remote)
+                for name, verdict in (("origin", "unknown"), ("mirror", "unknown"), ("elsewhere", "clear")):
+                    ref = f"refs/remotes/{name}/topic"
+                    self.assertEqual(self.verdicts("--branch", ref), {ref: verdict})
+
+    def test_branches_that_track_themselves_or_each_other(self):
+        for name in ("own", "one", "two"):
+            self.git("branch", name)
+        self.track("own", "refs/heads/own")
+        self.track("one", "refs/heads/two")
+        self.track("two", "refs/heads/one")
+        names = [f"refs/heads/{name}" for name in ("own", "one", "two")]
+        rows = self.assess(*(word for name in names for word in ("--branch", name)))["candidates"]
+        self.assertEqual({row["verdict"] for row in rows}, {"clear"})
+        self.assertEqual(rows[0]["unknown"], [])
+        for row in rows[1:]:
+            self.assertIn("in any order", " ".join(row["unknown"]))
+            self.assertNotIn("only after", " ".join(row["unknown"]))
+        row = self.assess("--branch", names[1])["candidates"][0]
+        self.assertEqual((row["verdict"], row["unknown"]), ("unknown", [f"{names[2]} tracks it and stays"]))
+        self.assertEqual(self.verdicts("--branch", names[0]), {names[0]: "clear"})
 
     def test_a_remote_branch_that_a_local_one_tracks(self):
         self.add_remote()
@@ -495,6 +641,155 @@ class Assessment(GitCase):
                 self.assertEqual(branch["verdict"], "unknown")
                 self.assertIn(f"sub/job.yaml names {old[:12]}", " ".join(branch["unknown"]))
 
+    def test_short_commit_ids_in_git_commands(self):
+        self.git("worktree", "remove", str(self.path))
+        # Generate a fresh commit if even an unrelated blob has the same four-digit prefix.
+        for attempt in range(5):
+            old = self.git("commit-tree", "-p", "main", "-m", f"old {attempt}", "main^{tree}")
+            self.git("branch", "-f", "topic", old)
+            script = f"git show {old[:4]}:kept\ngit cat-file -p '{old[:5]}:kept'\ngit show {old[:6].upper()}:kept\n"
+            notes = f"An example: {old[:4]}, {old[:5]}, {old[:6]}.\ngit show HEAD # {old[:5]}\ngit log -- {old[:6]}"
+            self.commit("read it", **{"build.sh": script, "notes": notes})
+            if self.git("rev-parse", "--short=4", old) == old[:4]:
+                break
+        self.assertEqual(self.git("show", "main:build.sh"), script.strip())
+        self.assertEqual(self.git("show", f"{old[:4]}:kept"), "x")
+        before = self.snapshot()
+        found = self.assess("--branch", "refs/heads/topic")
+        (row,) = found["named_commits"]
+        self.assertEqual((row["commit"], row["path"], row["lines"]), (old, "build.sh", [1, 2, 3]))
+        self.assertEqual(found["candidates"][0]["verdict"], "unknown")
+        self.assertEqual(self.snapshot(), before)
+        self.git("tag", old[:4], "main")
+        (row,) = self.assess("--branch", "refs/heads/topic")["named_commits"]
+        self.assertEqual(row["lines"], [2, 3], "the four-digit name now denotes a tag")
+
+    def test_a_blob_sharing_the_prefix_does_not_rule_out_a_commit_reader(self):
+        helper = runpy.run_path(str(SCRIPT))
+        commit, blob = "abcd" + "1" * 36, "abcd" + "2" * 36
+        here = helper["HERE"]
+        dropped = {commit: {here: ["refs/heads/topic"]}}
+        found = helper["short_readers"]([blob, commit], dropped, shadowed=False)
+        self.assertEqual(found, [(commit, here)])
+
+    def test_short_ids_in_ranges_and_after_global_options(self):
+        old = self.leave_old_history()
+        short = old[:6]
+        script = (
+            f"git diff main..{short}\ngit log main...{short}\ngit --no-pager show {short}:kept\n"
+            f"git -C . show {short}:kept\ngit -C . --no-pager diff {short}..main\n"
+            f"echo `git show {short}`\n"
+        )
+        self.commit("read it", job=script, notes=f"main..{short} or main...{short}\ngit log -- {short}\n")
+        self.assertIn(old, self.git("log", f"main...{short}"))
+        self.assertEqual(self.git("-C", ".", "--no-pager", "show", f"{short}:kept"), "x")
+        found = self.assess("--branch", "refs/heads/topic")
+        (row,) = found["named_commits"]
+        self.assertEqual((row["commit"], row["path"], row["lines"]), (old, "job", [1, 2, 3, 4, 5]))
+        self.assertEqual(row["mentions"], 6)  # Only the first five line numbers are displayed.
+        self.assertEqual(found["candidates"][0]["verdict"], "unknown")
+
+    def test_short_ids_in_every_kind_of_git_command(self):
+        old = self.leave_old_history()
+        short = old[:6]
+        read = f"""\
+git -C "my repo" show {short}:kept
+git -c user.name='a b' show {short}
+git restore --source={short} kept
+git restore -s{short} kept
+git commit -C{short}
+git log --format='%h|%s' {short}
+git log --format='%h # %s -- %b' {short}
+{{"run": "git show \\"{short}\\""}}
+print("git show {short}\\n")
+run("git log\\n{short}")
+[git show {short}]
+Run git show {short}, then git show main.
+Then run git show {short}.
+["git", "show", "{short}"]
+run_git("show", "{short}")
+x = "git log -- kept", "git show {short}"
+git diff main -- kept | git show {short}
+git merge {short}
+git rebase --onto main {short}
+git revert {short}
+git blame {short} -- kept
+git branch back {short}
+git tag back {short}
+git push origin +{short}:refs/heads/back
+git show {short}~1 {short}^{{tree}}
+"""
+        skip = f"""\
+git show main -- {short} {short}
+git show main # {short}
+git show main:{short}/kept origin/{short} topic-{short} {short}.txt x{short} {short}x v1.{short}
+echo {short}
+legit {short}
+"""
+        # Every line on its own, so that one match can't stand in for another.
+        files = {f"read{number:02}": line for number, line in enumerate(read.splitlines())}
+        (self.repo / "read").mkdir()
+        for name, line in files.items():
+            (self.repo / "read" / name).write_text(line)
+        self.commit("read it", skip=skip)
+        found = [row["path"] for row in self.assess("--branch", "refs/heads/topic")["named_commits"]]
+        self.assertEqual(found, [f"read/{name}" for name in files])
+
+    def test_ids_after_a_lone_carriage_return_or_odd_bytes(self):
+        old = self.leave_old_history()
+        for number, oid in enumerate((old, old[:6])):
+            end = oid.encode()
+            for name, data in {
+                "cr": b"echo git log main\rshow " + end + b"\r",
+                "comment": b"git log # main\rgit show " + end + b"\r",
+                "crlf": b"git show " + end + b"\r\n",
+                "nul": b"git\0show\0" + end + b"\0",
+                "latin": b"git log --grep=\xe9 " + end + b"\n",
+            }.items():
+                (self.repo / f"{name}{number}").write_bytes(data)
+        odd = "line\nbreak\rand \u00e9"
+        (self.repo / odd).write_text(f"git show {old[:6]}\n")
+        self.commit("read it")
+        names = ("cr", "comment", "crlf", "nul", "latin")
+        expected = {f"{name}{number}" for name in names for number in (0, 1)} | {odd}
+        for locale in ("C", "C.UTF-8", "en_US.UTF-8"):
+            with self.subTest(locale=locale), mock.patch.dict(os.environ, LC_ALL=locale, PYTHONUTF8="1"):
+                found = self.assess("--branch", "refs/heads/topic")
+                self.assertEqual({row["path"] for row in found["named_commits"]}, expected)
+                self.assertNotIn("could not be fully searched", json.dumps(found))
+
+    def test_the_search_stays_fast_in_files_full_of_hashes(self):
+        old = self.leave_old_history()
+        hashes = [hashlib.sha256(str(number).encode()).hexdigest() for number in range(20000)]
+        lock = "".join(f'checksum = "{name}"\n' for name in hashes)
+        minified = ";".join(f'git="{name}"' for name in hashes)
+        self.commit("lock", lock=lock + f"git show {old[:6]}\n", minified=minified + f";git show {old}")
+        command = [sys.executable, "-B", str(SCRIPT), "--target", "main", "--branch", "refs/heads/topic"]
+        # It takes about a second. Searching for both kinds of ID at once took minutes.
+        done = subprocess.run(command, cwd=self.repo, capture_output=True, check=True, timeout=30)
+        self.assertEqual([row["path"] for row in json.loads(done.stdout)["named_commits"]], ["lock", "minified"])
+
+    def test_a_negative_revision_in_a_git_command_still_reads_the_commit(self):
+        old = self.leave_old_history()
+        short = old[:6]
+        self.commit("read it", job=f"git rev-list main ^{short}\n", notes=f"exclude ^{short}\n")
+        self.assertEqual(self.git("rev-list", "main", f"^{short}"), self.git("rev-list", f"{old}..main"))
+        (row,) = self.assess("--branch", "refs/heads/topic")["named_commits"]
+        self.assertEqual((row["commit"], row["path"]), (old, "job"))
+
+    def test_a_local_tag_cannot_hide_a_short_id_in_another_clone(self):
+        old = self.leave_old_history()
+        self.commit("read it", job=f"git show {old[:6]}:kept\n")
+        self.git("push", "-q", "origin", "main")
+        self.git("tag", old[:6], "main")
+        clone = self.root / "reader"
+        self.git("clone", "-q", str(self.host), str(clone))
+        self.assertEqual(self.git("rev-parse", old[:6], cwd=clone), old)
+        found = self.assess("--branch", "refs/heads/topic", "--branch", "refs/remotes/origin/topic")
+        (row,) = found["named_commits"]
+        self.assertEqual((row["commit"], row["dropped_from"], row["path"]), (old, "origin", "job"))
+        self.assertEqual(found["candidates"][1]["verdict"], "unknown")
+
     def test_what_still_holds_a_named_commit(self):
         old = self.leave_old_history()
         self.commit("read it", job=old)
@@ -519,15 +814,72 @@ class Assessment(GitCase):
         self.assertEqual(self.assess(*remote)["named_commits"], [])
         (row,) = self.assess(*remote, "--search", "release")["named_commits"]
         self.assertEqual((row["revision"], row["path"]), ("release", "job"))
-        self.assertIn("can't be searched", self.assess(*remote, "--search", "gone", status=3)["error"])
+        self.assertIn("can't be the target or be searched", self.assess(*remote, "--search", "gone", status=3)["error"])
 
     def test_a_remote_ref_from_no_configured_remote(self):
         self.git("update-ref", "refs/remotes/old/topic", self.tip)
         found = self.assess("--branch", "refs/heads/topic", "--also-removing", "refs/remotes/old/topic")
         self.assertIn("its repository is unknown", " ".join(found["candidates"][0]["unknown"]))
 
+    def test_a_tag_cannot_stand_in_for_a_target_branch(self):
+        head = self.commit("unmerged", cwd=self.path, later="work")
+        self.git("tag", "main", head)
+        self.git("tag", "refs/heads/main", head)
+        self.git("config", "core.warnAmbiguousRefs", "false")
+        args = ("--branch", "refs/heads/topic", "--worktree", self.path)
+        before = self.snapshot()
+        self.assertIn("ambiguous", self.assess(*args, target="main", status=3)["error"])
+        self.assertIn("error", self.assess(*args, target="refs/tags/main", status=3))
+        for target in ("refs/heads/main", self.tip, self.git("rev-parse", "--short", self.tip)):
+            result = self.assess(*args, target=target)
+            self.assertEqual(result["target"]["oid"], self.tip)
+            self.assertEqual(result["candidates"][1]["verdict"], "needs-proof")
+        self.assertEqual(self.snapshot(), before)
+
+    def test_a_local_branch_can_have_the_same_name_as_a_remote_tracking_branch(self):
+        self.git("update-ref", "refs/remotes/origin/main", self.tip)
+        args = ("--branch", "refs/heads/topic")
+        self.assertEqual(self.assess(*args, target="origin/main")["target"]["ref"], "refs/remotes/origin/main")
+        self.git("branch", "origin/main", self.base)
+        self.assertIn("ambiguous", self.assess(*args, target="origin/main", status=3)["error"])
+        for ref, oid in (("refs/heads/origin/main", self.base), ("refs/remotes/origin/main", self.tip)):
+            self.assertEqual(self.assess(*args, target=ref)["target"], {"ref": ref, "oid": oid})
+
+    def test_tags_and_symbolic_refs_cannot_replace_a_missing_branch(self):
+        self.git("tag", "gone", self.tip)
+        self.git("symbolic-ref", "refs/heads/alias", "refs/tags/gone")
+        self.git("branch", "f" * 40)
+        for target in ("gone", "alias", "refs/heads/gone", "f" * 40):
+            self.assertIn("error", self.assess(target=target, status=3))
+
+    def test_search_uses_the_requested_branch_even_when_a_tag_hides_a_reader(self):
+        old = self.leave_old_history()
+        self.git("tag", "release", "main")
+        self.git("switch", "-qc", "release")
+        release = self.commit("read it", job=old)
+        args = ("--branch", "refs/heads/topic", "--search")
+        self.assertIn("ambiguous", self.assess(*args, "release", status=3)["error"])
+        self.assertIn("error", self.assess(*args, "refs/tags/release", status=3))
+        for search in ("refs/heads/release", release):
+            (row,) = self.assess(*args, search)["named_commits"]
+            self.assertEqual((row["revision"], row["path"]), (search, "job"))
+
+    def test_head_is_refused_as_a_target(self):
+        for name in ("HEAD", "HEAD^0"):
+            error = self.assess(target=name, status=3)["error"]
+            self.assertIn("HEAD depends on the checkout", error)
+            self.assertNotIn("ambiguous", error)
+
     def test_an_unusable_target(self):
         self.assertIn("not a commit", self.assess("--branch", "refs/heads/topic", target="gone", status=3)["error"])
+
+    def test_an_overlong_id_cannot_be_truncated_to_a_valid_object(self):
+        for length in (41, 64):
+            if length > len(self.tip):
+                name = self.tip.ljust(length, "0")
+                self.assertIn("error", self.assess(target=name, status=3))
+                self.assertIn("error", self.assess("--search", name, status=3))
+        self.assertEqual(self.assess(target=self.tip.upper())["target"]["oid"], self.tip)
 
 
 if __name__ == "__main__":

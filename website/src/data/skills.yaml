@@ -684,7 +684,7 @@ skills:
     - skill: prune
       basis: editorial
   deliver:
-    reviewed: 'a5392e8a2eb5'
+    reviewed: 'cfc8c02a1e03'
     job: build
     line: 'Take one change through tests, independent review and a PR.'
     reach: publishes
@@ -714,7 +714,7 @@ skills:
         quote: Keep a durable private creation record outside disposable paths and retain its location for resume.
         source: skills/deliver/SKILL.md
     - what: A pushed branch and at most one pull request
-      when: Unless you say local only or ask for a review only. It needs passing local checks and a current clean independent review first. That review is the panel, or the project's own review process when you or its instructions name one. If that process can review only what is on a PR, the panel clears the change before it is pushed there. Under that process, you can waive only the check of an edit this run makes after that process finishes.
+      when: Unless you say local only or ask for a review only. It needs passing local checks and a current clean independent review first. The panel reviews the change unless you or the project name a review process. If that process runs only on a PR, the panel normally clears the first push. You can waive the check of an edit this run makes after the project process finishes. In a run started with coverage, you can explicitly skip initial review to open the PRs you ask for, while they change only tests and fixtures. Project requirements still apply. Later pushes and merging need independent review.
       evidence:
         quote: Open or update at most one PR, respecting draft requests.
         source: skills/deliver/SKILL.md
@@ -801,11 +801,11 @@ skills:
     - prompt: deliver Just watch CI and report
       source: tests/workflows.md
       stopsEarly:
-        quote: For observation alone, such as “just watch CI and report”, do only this and return.
+        quote: For observation alone, do only this and return.
         source: skills/deliver/SKILL.md
     output: 'A report at every stopping point: the test results and proof, with the actual UI captures embedded or linked, then the outcome, reviewed and integrated revisions, checks, review process and status, any unreviewed commit, exceptions, PR link and cleanup. It also gives the private record location, surviving deliverables, verified removals, retained paths and refs, blockers and the next action.'
     outputEvidence:
-    - quote: Show the user the test results and proof, embedding or linking the actual UI captures in the report.
+    - quote: Show the test results and proof, embedding or linking the UI captures, also through any calling workflow.
       source: skills/deliver/SKILL.md
     - quote: Return the outcome, reviewed and integrated revisions, checks, review process and status, any unreviewed commit, exceptions, PR link, and cleanup.
       source: skills/deliver/SKILL.md
@@ -1174,7 +1174,7 @@ skills:
     - skill: release
       basis: installs this skill
   coverage:
-    reviewed: 'ce991acfd2a8'
+    reviewed: '2249fd04087c'
     job: check
     line: 'Find what the tests miss and add focused tests.'
     reach: local
@@ -1243,7 +1243,7 @@ skills:
         source: skills/coverage/SKILL.md
     - say: open a PR
       sayIn: tests/coverage.md
-      effect: Routes the change through deliver in full and stops with the PR open.
+      effect: Routes the change through deliver and stops with the PR open. If you explicitly skip initial review of a change to tests and fixtures, the PR and report name the unreviewed commit. Later pushes and merging still need independent review.
       evidence:
         quote: A request to open a PR stops with it open.
         source: skills/coverage/SKILL.md
@@ -1288,7 +1288,7 @@ skills:
     - skill: triage
       basis: prerequisite
   test-drive:
-    reviewed: '107d0f2d93bf'
+    reviewed: '72f462091dfe'
     job: check
     line: 'Run the real product and try to break the change.'
     reach: asks
@@ -1349,11 +1349,11 @@ skills:
         quote: Name a new one `verify` and put it in the skill folder the project already uses, next to the package it covers.
         source: skills/test-drive/SKILL.md
     needs:
-    - A project your agent can build and start, or instructions for doing so. If it does not start, the verdict is UNVERIFIED.
+    - A project your agent can build and start, or instructions for doing so. A build or startup failure that the change caused or promised to fix is BROKEN. If an unrelated older fault, missing prerequisite or unknown cause blocks the run, the verdict is UNVERIFIED. With no change to judge, a failure that repeats after the documented setup is BROKEN, even when its cause is unclear.
     - Something to drive it with, such as a shell, a browser or a simulator, depending on the product.
     - For products that store data or call other services, a way to run a disposable instance with sample data, kept apart from your own local databases, app data and installed copies.
     needsEvidence:
-    - quote: If it still fails, report the command and the error, and give the verdict UNVERIFIED.
+    - quote: Report BROKEN when the failure repeats from a clean start and the change caused it, including by adding a prerequisite it does not document, or when the change promised a working build or start and a fault it introduced or set out to fix still prevents it, even with a different error.
       source: skills/test-drive/SKILL.md
     - quote: Choose the route closest to what users touch
       source: skills/test-drive/SKILL.md
@@ -1382,8 +1382,8 @@ skills:
       - UNVERIFIED
       meanings:
         WORKS: The promised behavior ran, and no attempt exposed a fault in the change.
-        BROKEN: The change fails its promise or damages something else.
-        UNVERIFIED: The product did not start, or an essential part of the promise could not be exercised.
+        BROKEN: The change fails its promise, breaks the build or startup, or damages something else.
+        UNVERIFIED: You could not exercise the product or an essential part of the promise and found no confirmed fault in scope.
     related:
     - skill: deliver
       basis: installs this skill
@@ -1854,7 +1854,7 @@ skills:
     - skill: do-the-things
       basis: installs this skill
   prune:
-    reviewed: 'f95c955ca615'
+    reviewed: '85af7a01af22'
     job: tidy
     line: 'Show which merged branches and worktrees can go.'
     reach: asks

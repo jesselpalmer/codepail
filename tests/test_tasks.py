@@ -605,6 +605,20 @@ class Conditions(unittest.TestCase):
                 for link in conditions.re.findall(r"\]\((references/[^)]+)\)", text):
                     self.assertTrue((folder / variant.skill / link).is_file(), link)
 
+    def test_prune_variant_keeps_decisions_and_moves_the_helper_instructions(self):
+        _, folder = self.build("variant:prune-refs")
+        entry = (folder / "prune/SKILL.md").read_text(encoding="utf-8")
+        guide = folder / "prune/references/local-deletion.md"
+        procedure = guide.read_text(encoding="utf-8")
+        self.assertIn("Skip this guide for read-only inventories", entry)
+        self.assertIn("#### Branches the user named", entry)
+        self.assertIn("Hold on activity, drift or incomplete visibility", entry)
+        self.assertNotIn("--accept-race", entry)
+        self.assertIn("--accept-race", procedure)
+        self.assertIn("--exclusive", procedure)
+        self.assertIn("[helper](../scripts/delete_local.py)", procedure)
+        self.assertTrue((guide.parent / "../scripts/delete_local.py").is_file())
+
     def test_a_variant_whose_source_changed_is_refused(self):
         with tempfile.TemporaryDirectory() as tmp:
             (Path(tmp) / "a.md").write_text("one two two")

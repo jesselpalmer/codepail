@@ -42,8 +42,17 @@ SECRET = re.compile(
     r"(?<=://)(?!git@)[^/\s@]+(?=@)",
     re.DOTALL,
 )
+FILTER_KEY = re.compile(r"^filter\..*\.(clean|smudge|process)$")
 FINISHED = ("removed", "never created")
 TOKEN_FILE = "codepail-delivery"  # In a worktree's private Git folder. It proves which run made it.
+# The hook events that `git worktree add` doesn't fire, as of Git 2.55. It fires post-checkout, post-index-change
+# and reference-transaction. An event that isn't listed, such as one from a later Git, counts as one that may fire.
+QUIET_EVENT = re.compile(
+    "applypatch-msg|commit-msg|fsmonitor-watchman|p4-changelist|p4-post-changelist|p4-pre-submit|"
+    "p4-prepare-changelist|post-applypatch|post-commit|post-merge|post-receive|post-rewrite|post-update|"
+    "pre-applypatch|pre-auto-gc|pre-commit|pre-merge-commit|pre-push|pre-rebase|pre-receive|prepare-commit-msg|"
+    "proc-receive|push-to-checkout|sendemail-validate|update|"  # An empty value only clears earlier events.
+)
 
 
 class Refused(Exception):
@@ -60,7 +69,7 @@ def redact(value):
 
 
 def git(*args, cwd, check=True):
-    """Run Git without hooks, prompts, optional writes or replacement objects."""
+    """Disable hook files, prompts, optional writes and replacement objects. Check configured hooks before checkout."""
     env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
     env.update(GIT_OPTIONAL_LOCKS="0", GIT_TERMINAL_PROMPT="0", GIT_NO_LAZY_FETCH="1", GIT_NO_REPLACE_OBJECTS="1")
     command = ["git", "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", *args]
@@ -82,12 +91,28 @@ def commit(name, cwd):
 
 
 def worktrees(cwd):
+    listed = git("worktree", "list", "--porcelain", "-z", cwd=cwd, check=False)
+    if listed is None:
+        listed = worktree_lines(cwd)
     found = []
-    for block in (git("worktree", "list", "--porcelain", cwd=cwd) or "").split("\n\n"):
-        entry = {line.split(" ", 1)[0]: line.partition(" ")[2] for line in block.splitlines()}
+    for block in listed.split("\0\0"):
+        entry = {line.partition(" ")[0]: line.partition(" ")[2] for line in block.split("\0") if line}
         if "worktree" in entry:
             found.append(entry)
     return found
+
+
+def worktree_lines(cwd):
+    """The same list from Git before 2.36, which lacks -z and prints a path with a line break as it is."""
+    common = Path(repository(cwd)["common_dir"])
+    # The list shows these paths and the main checkout's, which comes from the common folder.
+    paths = [str(common)]
+    for file in common.glob("worktrees/*/gitdir"):
+        paths.append(file.read_bytes().decode(errors="replace").removesuffix("\n"))
+    listed = git("worktree", "list", "--porcelain", cwd=cwd)
+    if any(re.search(r"[\r\n]", path) for path in paths) or re.search(r"(?m)^worktree (?!/)", listed):
+        raise Refused("a worktree's path can't be read safely with this Git. Use Git 2.36 or later")
+    return listed.replace("\n", "\0")
 
 
 def repository_filters(path):
@@ -95,9 +120,7 @@ def repository_filters(path):
 
     Filters from the person's own or the system's settings, such as Git LFS, are theirs to trust.
     """
-    found = git(
-        "config", "--show-scope", "--get-regexp", r"^filter\..*\.(clean|smudge|process)$", cwd=path, check=False
-    )
+    found = git("config", "--show-scope", "--get-regexp", FILTER_KEY.pattern, cwd=path, check=False)
     return [line for line in (found or "").splitlines() if line.split("\t")[0] not in ("system", "global")]
 
 
@@ -190,10 +213,31 @@ class Record:
                 )
                 item.update(state="pending creation" if event["origin"] == "ours" else event["origin"])
                 item["consumers"] = list(event["consumers"])
+            elif change == "allocated":
+                item["allocation"] = event["allocation"]
             elif change == "created":
-                if item.get("identity") and same(item["kind"], item["identity"], event["identity"]) == "replaced":
-                    item["conflict"] = "two different identities were confirmed"
+                if item["kind"] == "service":
+                    known, instance = item.setdefault("instances", []), event["identity"]["instance"]
+                    if instance not in known:
+                        known.append(instance)
+                # A first token changes the identity of the same checkout, which confirm compared just before.
+                changed = item.get("identity") and same(item["kind"], item["identity"], event["identity"]) == "replaced"
+                if changed and not (event.get("marked") and not item["identity"].get("token")):
+                    item["conflict"] = "two different identities were confirmed. Keep both and verify ownership"
+                    if item["kind"] == "service":
+                        item["conflict"] += ". If one was a mistake, confirm the right --identity with --instead-of"
+                    continue
+                if item["kind"] == "service" and item.get("identity"):
+                    continue  # A concurrent retry must not undo a removal.
                 item.update(state="created", identity=event["identity"], evidence=event.get("evidence"))
+            elif change == "corrected":
+                named = {event["identity"]["instance"], *event["mistaken"]}
+                # Another receipt or correction can arrive at the same moment, and then the conflict stays or was ended.
+                if item.get("conflict") and named.issuperset(item.get("instances", ())):
+                    del item["conflict"]
+                    if item.get("identity") != event["identity"]:  # Any removal so far was of the wrong instance.
+                        item["state"] = "created"
+                    item.update(identity=event["identity"], evidence=event["evidence"])
             elif change == "used" and event["consumer"] not in item["consumers"]:
                 item["consumers"].append(event["consumer"])
             elif change == "released":
@@ -240,10 +284,11 @@ def live(kind, locator, cwd):
     """The identity of a resource now, None when it is absent, or a reason it can't be told."""
     if kind == "branch":
         # The pattern also matches refs below it, such as refs/heads/topic/more.
-        for line in git("for-each-ref", "--format=%(refname) %(objectname) %(symref)", locator, cwd=cwd).splitlines():
-            name, oid, *symbolic = line.split()
-            if name == locator:
-                return {"oid": oid, "symbolic": "".join(symbolic), "born": first_entry(name, cwd)}
+        rows = git("for-each-ref", "--format=%(refname)%00%(objectname)%00%(symref)", locator, cwd=cwd)
+        for line in rows.split("\n"):
+            if line.partition("\0")[0] == locator:
+                _, oid, symbolic = line.split("\0")
+                return {"oid": oid, "symbolic": symbolic, "born": first_entry(locator, cwd)}
         return None
     if kind == "service":
         return "a service can only be checked with its own tools"
@@ -264,42 +309,102 @@ def live(kind, locator, cwd):
         found.update(changed=info.st_ctime_ns, born=getattr(info, "st_birthtime", None))
     if kind == "worktree":
         found["registered"] = entry is not None
-        found["token"] = worktree_token(locator)
+        try:
+            found["token"] = worktree_token(locator)
+        except OSError as error:
+            return f"can't look inside {locator}: {error.strerror}"
         found["branch"] = (entry or {}).get("branch", "")
         found["head"] = (entry or {}).get("HEAD", "")
     return found
 
 
-def first_entry(ref, cwd):
-    """A mark of the first line in a branch's reflog. Deleting a branch deletes its reflog, so a later one differs."""
+def first_line(ref, cwd):
+    """The first line of a branch's reflog, or None without one, as in a reftable or most bare repositories."""
     try:
         with open(Path(repository(cwd)["common_dir"], "logs", ref), "rb") as log:
-            return hashlib.sha256(log.readline()).hexdigest()[:16]
+            return log.readline() or None
     except OSError:
         return None
 
 
-def worktree_token(path):
-    folder = git("rev-parse", "--absolute-git-dir", cwd=path, check=False) if os.path.isdir(path) else None
+def first_entry(ref, cwd):
+    """A mark of the first line in a branch's reflog. Deleting a branch deletes its reflog, so a later one differs.
+
+    The line holds the commit, committer, second and reason of the creation. A branch made again with all of those
+    the same can't be told apart. The file itself is no better mark, because `git gc` writes a new one.
+    """
+    line = first_line(ref, cwd)
+    return hashlib.sha256(line).hexdigest()[:16] if line else None
+
+
+def private_folder(path, check=False):
+    """The Git folder of a checkout. One that lost its .git may sit inside another, and Git would answer for that."""
+    folder = git("rev-parse", "--absolute-git-dir", cwd=path, check=check)
+    if folder and not os.path.lexists(os.path.join(path, ".git")) and not os.path.samefile(folder, path):
+        if check:
+            raise Refused(f"{path} has no .git")
+        return None
+    return folder
+
+
+def worktree_token(path, check=False):
+    folder = private_folder(path, check) if os.path.isdir(path) else None
     try:
-        return Path(folder, TOKEN_FILE).read_text(encoding="utf-8").strip() if folder else None
-    except OSError:
+        return Path(folder, TOKEN_FILE).read_text(encoding="utf-8", errors="replace").strip() if folder else None
+    except FileNotFoundError:
         return None
 
 
-def own_branches(record, cwd):
-    """The branches checked out in worktrees that carry this run's token."""
-    found = set()
+def original_pair(item, now, record, cwd):
+    """A checkout can vouch only for the branch it was allocated with, and only with its creation log."""
+    pair = item.get("allocation")
+    if not pair or pair["ref"] != item["locator"] or now["symbolic"] or not pair["creation"]:
+        return False
+    checkout = record.resources().get(pair["worktree"])
+    if not checkout or checkout["kind"] != "worktree" or checkout["locator"] != pair["path"]:
+        return False
+    current = live("worktree", pair["path"], cwd)
+    return (
+        isinstance(current, dict)
+        and current.get("token") == f"{record.about['run']} {pair['worktree']}"
+        and current.get("branch") == pair["ref"]
+        and pair["creation"] == now["born"]
+    )
+
+
+def moved_worktree(item, record, cwd):
+    """A verdict and note when an absent checkout is registered elsewhere, or when that can't be ruled out."""
+    old = item.get("identity", {})
+    token, unread = old.get("token") or f"{record.about['run']} {item['id']}", []
     for entry in worktrees(cwd):
-        if (worktree_token(entry["worktree"]) or "").startswith(f"{record.about['run']} "):
-            found.add(entry.get("branch"))
-    return found
+        path = entry["worktree"]
+        if path == item["locator"]:
+            continue
+        try:
+            info = os.lstat(path)
+            found = worktree_token(path, check=True) == token
+        except (OSError, Refused) as error:
+            # A registration without a folder holds no checkout, unless reading changed a byte of its path.
+            if not isinstance(error, (FileNotFoundError, NotADirectoryError)) or re.search(r"[\n\ufffd]", path):
+                unread.append(path)
+            continue
+        # A checkout without a token keeps its folder when it moves on the same volume. With a token the folder
+        # says nothing, because a deleted folder's number can go to the next one.
+        if not old.get("token"):
+            found = found or (info.st_dev, info.st_ino) == (old.get("device"), old.get("inode"))
+        if found:
+            return "moved", f"absent at the recorded path. The checkout is still registered at {path}"
+    if unread:
+        return "unknown", f"absent at the recorded path, but it may be at {', '.join(unread)}, which can't be read"
+    return None
 
 
 def same(kind, was, now):
     """How two recorded identities differ: unchanged, moved on, or replaced by something else."""
     if not isinstance(was, dict) or not isinstance(now, dict):
         return "unknown"
+    if kind == "service":
+        return "unchanged" if was.get("instance") == now.get("instance") else "replaced"
     if kind == "branch":
         return "replaced" if now["symbolic"] else "unchanged" if was["oid"] == now["oid"] else "advanced"
     fixed = ("device", "inode", "type") + {"worktree": ("token",), "path": ("born",)}.get(kind, ())
@@ -307,23 +412,29 @@ def same(kind, was, now):
         return "replaced"
     if kind == "path":
         return "unchanged" if now.get("born") or was.get("changed") == now.get("changed") else "used"
+    if not now.get("token"):
+        return "used"  # Another checkout made here later can get the same folder number.
     return "unchanged" if was.get("head") == now.get("head") and was.get("branch") == now.get("branch") else "advanced"
 
 
-def compare(item, now, record, cwd):
+def compare(item, now, cwd):
     """Like same(), and tells a branch that moved from another one with its name."""
     was = item.get("identity")
     change = same(item["kind"], was, now)
     if item["kind"] != "branch" or change not in ("unchanged", "advanced"):
         return change
     kept_log = was.get("born") == now["born"]
+    # Without a reflog nothing tells two lifetimes of a branch apart. A token identifies only the checkout.
+    proven = kept_log and now["born"]
     if change == "unchanged" and kept_log:
-        # Without a reflog, only this run's own worktree tells the branch from a later one at the same commit.
-        return change if now["born"] or item["locator"] in own_branches(record, cwd) else "used"
+        return change if proven else "used"
     grew = git("merge-base", "--is-ancestor", was["oid"], now["oid"], cwd=cwd, check=False) is not None
-    if kept_log and now["born"] or item["locator"] in own_branches(record, cwd):
+    if proven:
         return change if grew else "rewritten"
-    return "unproven" if grew else "replaced"
+    # A missing log proves nothing, and expiry drops a log's oldest lines. Only another creation, which starts from
+    # no commit, shows that this is another branch.
+    created = re.match(rb"0+ ", first_line(item["locator"], cwd) or b"")
+    return "replaced" if created and not grew else "unproven"
 
 
 def full_path(value):
@@ -339,23 +450,30 @@ def assess(item, record, cwd):
     kind, state = item["kind"], item["state"]
     if not kind:
         return "unknown", "the entry that planned it can't be read. Check by hand and keep what it made"
+    if item.get("conflict"):
+        return "unknown", item["conflict"]
     now = live(kind, item["locator"], cwd)
     if isinstance(now, str):
         return "unknown", now
     if state in ("adopted", "shared", "uncertain"):
         return "present" if now else "absent", f"{state}, so this run never removes it"
+    if kind == "worktree" and now is None and state not in FINISHED:
+        moved = moved_worktree(item, record, cwd)
+        if moved:
+            return moved
     if state == "pending creation":
         if now is None:
             return "absent", "confirm that its creation can't still finish before trying again"
         if kind == "worktree" and now.get("token") == f"{record.about['run']} {item['id']}":
             return "ours", "its private Git folder carries this run's token, so confirm it"
-        if kind == "branch" and item["locator"] in own_branches(record, cwd):
-            return "ours", "this run's own worktree has it checked out, so confirm it"
+        if kind == "branch" and original_pair(item, now, record, cwd):
+            return "ours", "its creation log and paired worktree token still match, so confirm it"
         return "unproven", "something has this name now. A name alone doesn't show who made it"
     if now is None:
-        done = "the earlier removal finished" if state == "pending removal" else "nobody recorded its removal"
-        return "absent", done if state not in FINISHED else "as recorded"
-    change = compare(item, now, record, cwd)
+        if state == "pending removal":
+            return "absent", "absent at the recorded location. Verify the operation and its effects before settling"
+        return "absent", "as recorded" if state in FINISHED else "nobody recorded its removal"
+    change = compare(item, before_token(item, now, record)[0], cwd)
     if state in FINISHED:
         return "present", "it was recorded as gone, so this may be someone else's. Keep it"
     if state == "pending removal":
@@ -364,12 +482,12 @@ def assess(item, record, cwd):
         "unchanged": "matches its recorded identity",
         "advanced": "it has new commits or another branch since it was recorded, as after your own work",
         "rewritten": "it is the same branch with a rewritten history",
-        "unproven": "it contains the recorded commit, but it may be a new branch with the same name. If it is this "
-        "run's own, say how you know with confirm --evidence",
+        "unproven": "its reflog doesn't show whether it is the recorded branch or a new one with the same name. If it "
+        "is this run's own, say how you know with confirm --evidence",
         "used": "the same place, used since. Show that nobody replaced it before removing it",
         "replaced": "this is another resource with the same name. Keep it",
     }
-    return change, item.get("conflict") or notes.get(change, "it has no recorded identity")
+    return change, notes.get(change, "it has no recorded identity")
 
 
 # Commands
@@ -398,8 +516,16 @@ def start(args):
 def check_absent(kind, locator, tracked, cwd):
     if isinstance(live(kind, locator, cwd), dict):
         raise Refused(f"{locator} already exists, so this run can't have created it. Record it with --origin adopted")
+    if kind == "branch":
+        for entry in worktrees(cwd):
+            branch = entry.get("branch", "")
+            if branch == locator or (
+                branch.casefold() == locator.casefold()
+                and git("config", "--bool", "--get", "core.ignorecase", cwd=cwd, check=False) == "true"
+            ):
+                raise Refused(f"{branch} is already registered in a worktree")
     for item in tracked:
-        if item["locator"] == locator and item["state"] not in FINISHED:
+        if item["locator"] == locator and (item["state"] not in FINISHED or item.get("conflict")):
             raise Refused(f"{item['id']} already tracks {locator} as {item['state']}")
 
 
@@ -422,7 +548,7 @@ def plan(args):
         # Read the record once, so that both checks and the claim see the same entries.
         tracked = list(record.resources().values())
         check_absent(args.kind, locator, tracked, args.repo)
-        claim = hashlib.sha256(locator.encode()).hexdigest()[:24]
+        claim = hashlib.sha256(os.fsencode(locator)).hexdigest()[:24]
         damaged = [name for name in record.events()[1] if claim in name]
         if damaged:
             raise Refused(f"{damaged[0]} planned {locator} and can't be read. Check by hand what it made")
@@ -450,29 +576,114 @@ def plan(args):
     return {"id": name, "locator": locator, "state": record.resource(name)["state"]}, 0
 
 
-def confirm(args):
+def own_folder(path, repo):
+    """The private Git folder that belongs to this repository's worktree at exactly this path, or None.
+
+    Git also answers for a link to another worktree, a copy of one and a folder inside one. Only Git's own
+    note of where a worktree's .git file lies tells them apart. The main checkout has no such note.
+    """
+    file = Path(path, ".git")
+    # A parent folder can become a link after the plan.
+    if os.path.realpath(path) != path or os.path.islink(file) or not file.is_file():
+        return None
+    folder = private_folder(path)
+    if not folder or repository(path) != repo:
+        return None
+    try:
+        noted = os.fsdecode(Path(folder, "gitdir").read_bytes()).rstrip("\n")
+    except OSError:
+        return None
+    # The note can be relative to the folder that holds it.
+    return folder if noted and os.path.realpath(Path(folder, noted)) == os.path.realpath(file) else None
+
+
+def mark_checkout(path, token, repo):
+    """Put this run's token in a checkout made by hand, so a later one at its path can't pass for it."""
+    folder = own_folder(path, repo)
+    if not folder:
+        return None
+    try:
+        write_new(Path(folder), TOKEN_FILE, (token + "\n").encode())
+    except FileExistsError:
+        if worktree_token(path) != token:  # Another confirmation of the same entry may have written it.
+            raise Refused(f"{path} was marked by another run at the same moment. Find out whose it is") from None
+    except OSError as error:
+        raise Refused(f"can't mark {path} as this run's: {error.strerror}") from None
+    return token
+
+
+def before_token(item, now, record):
+    """The live identity to compare, and whether only this run's token is new since the last confirmation.
+
+    An interrupted confirmation can leave the token in a checkout that the record still shows without one.
+    """
+    was, token = item.get("identity") or {}, f"{record.about['run']} {item['id']}"
+    new = item["kind"] == "worktree" and "token" in was and not was["token"] and now.get("token") == token
+    return ({**now, "token": None} if new else now), new
+
+
+def confirm(args, *, expected=None):
     record = Record(args.record)
     check_repository(record, args.repo)
     item = record.resource(args.id)
-    if item["state"] not in ("pending creation", "created"):
+    if getattr(args, "instead_of", None):
+        return correct(args, record, item)
+    if item.get("conflict"):
+        raise Refused(item["conflict"])
+    # A late receipt for a different instance still counts, even after removal began or was recorded.
+    late_service = item["kind"] == "service" and item.get("identity") and args.evidence
+    if item["state"] not in ("pending creation", "created") and not late_service:
         raise Refused(f"{args.id} is {item['state']}, so there is no creation to confirm")
     if item["kind"] == "service":
         if not args.identity:
             raise Refused("give a service's instance ID with --identity")
-        identity = {"instance": redact(args.identity)}
+        if redact(args.identity) != args.identity:
+            raise Refused("give a non-sensitive service instance ID that can be compared without redaction")
+        identity = {"instance": args.identity}
     else:
         identity = live(item["kind"], item["locator"], args.repo)
         if not isinstance(identity, dict):
             raise Refused(identity or f"{item['locator']} does not exist")
-    if item["state"] == "created" and item["identity"] == identity:
-        return {"id": args.id, "state": "created", "identity": identity, "repeated": True}, 0
-    if item["state"] == "created" and compare(item, identity, record, args.repo) == "replaced":
+    if expected is not None and identity != expected:
+        raise Refused("the new resource changed before confirmation. Reconcile the pending allocation")
+    seen, unsaved = before_token(item, identity, record)
+    if item["kind"] != "service" and item["state"] == "created" and compare(item, seen, args.repo) == "replaced":
         raise Refused(f"{args.id} was confirmed with another identity. Keep both and find out which is ours")
-    proven = item["kind"] == "worktree" and identity.get("token") == f"{record.about['run']} {args.id}"
+    token, marked = f"{record.about['run']} {args.id}", {"marked": True} if unsaved else {}
+    if item["kind"] == "worktree" and args.evidence and not identity.get("missing"):
+        if identity["token"] not in (None, token):
+            raise Refused(f"{item['locator']} carries another run's token. Record it with --origin adopted")
+        if not identity["token"]:
+            identity["token"] = mark_checkout(item["locator"], token, record.about["repository"])
+            marked = {"marked": True} if identity["token"] else {}
+    if item.get("identity") == identity:
+        return {"id": args.id, "state": item["state"], "identity": identity, "repeated": True}, 0
+    proven = item["kind"] == "worktree" and identity.get("token") == token
     if not proven and not args.evidence:
         raise Refused("say how you know this run created it, with --evidence. Its name alone isn't proof")
-    record.add(args.id, "created", identity=identity, evidence=redact(args.evidence or "the token in its Git folder"))
+    evidence = redact(args.evidence or "the token in its Git folder")
+    record.add(args.id, "created", identity=identity, evidence=evidence, **marked)
+    # A conflicting service receipt must survive a retry or two simultaneous confirmations.
+    saved = record.resource(args.id)
+    if saved.get("conflict"):
+        raise Refused(saved["conflict"])
     return {"id": args.id, "state": "created", "identity": identity}, 0
+
+
+def correct(args, record, item):
+    """End a conflict between a service's instances by naming the right one and every mistaken one."""
+    if item["kind"] != "service" or not item.get("conflict"):
+        raise Refused("--instead-of only settles a conflict between a service's confirmed instances")
+    if not args.evidence:
+        raise Refused("say how you know which instance is right, with --evidence")
+    if args.identity in args.instead_of or {args.identity, *args.instead_of} != {*item["instances"]}:
+        raise Refused(f"name every confirmed instance once, as right or mistaken: {', '.join(item['instances'])}")
+    facts = {"identity": {"instance": args.identity}, "mistaken": args.instead_of}
+    record.add(args.id, "corrected", **facts, evidence=redact(args.evidence))
+    saved = record.resource(args.id)
+    if saved.get("conflict") or saved["identity"] != facts["identity"]:
+        raise Refused(saved.get("conflict") or "another correction at the same moment named another instance")
+    return {"id": args.id, "state": saved["state"], **facts}, 0
 
 
 def consumers(args):
@@ -494,6 +705,8 @@ def consumers(args):
 
 def check_unused(record, item):
     """Refuse while anyone still needs the resource, or something at or inside its place."""
+    if item.get("conflict"):
+        raise Refused(item["conflict"])
     if item["consumers"]:
         raise Refused(f"{item['id']} is still used by {', '.join(item['consumers'])}")
     for other in record.tracking(item["locator"]):
@@ -523,9 +736,8 @@ def removing(args):
     )
     try:
         check_unused(record, record.resource(args.id))
-    except Refused:
-        # Someone started using it at the same moment.
-        record.add(args.id, "settled", outcome="created", evidence="nothing was removed, because it is in use again")
+    except Refused as error:
+        record.add(args.id, "settled", outcome="created", evidence=redact(f"nothing was removed: {error}"))
         raise
     note = "Intent saved. This is not permission: apply prune's shared cleanup rules before removing anything."
     return {"id": args.id, "state": "pending removal", "live": verdict, "note": note}, 0
@@ -536,6 +748,12 @@ def settle(args):
     check_repository(record, args.repo)
     item = record.resource(args.id)
     now = live(item["kind"], item["locator"], args.repo)
+    if args.outcome in FINISHED and item.get("conflict"):
+        raise Refused(item["conflict"])
+    if args.outcome in FINISHED and item["kind"] == "worktree" and now is None:
+        moved = moved_worktree(item, record, args.repo)
+        if moved:
+            raise Refused(f"{moved[0]}: {moved[1]}")
     if args.outcome in FINISHED and isinstance(now, dict):
         raise Refused(f"{item['locator']} is still there")
     if args.outcome in FINISHED and now and item["kind"] != "service":
@@ -566,6 +784,88 @@ def reconcile(args):
     return result, 3 if open_items or damaged else 0
 
 
+def settings(*source, cwd):
+    """Git's configuration as (scope, file, key, value). The value is None for a key without one."""
+    shown = git("config", "--null", "--show-scope", "--show-origin", *source, "--list", cwd=cwd).split("\0")
+    for scope, origin, setting in zip(shown[::3], shown[1::3], shown[2::3]):
+        key, equals, value = setting.partition("\n")
+        yield scope, origin.partition(":")[2], key, value if equals else None
+
+
+def conditional_settings(found, cwd):
+    """What the conditional includes in these settings could add, whether or not they apply here."""
+    top = git("rev-parse", "--show-toplevel", cwd=cwd, check=False) or os.path.abspath(cwd)
+    waiting, seen, added = list(found), set(), []
+    while waiting:
+        scope, file, key, value = waiting.pop()
+        # Git has already followed the plain includes of the first files, but not those of a conditional one.
+        nested = (scope, file) in seen and key == "include.path"
+        if not nested and not (key.startswith("includeif.") and key.endswith(".path")):
+            continue
+        named = os.path.expanduser(value or "")
+        # Git expands other prefixes in its own way. Reading may also have changed a line break or an odd byte.
+        if not named or named.startswith(("~", "%(", ":(")) or re.search(r"[\n\ufffd]", named):
+            raise Refused(f"can't tell which file {key} includes, or whether it sets a hook or filter. Inspect it")
+        path = os.path.join(top, os.path.dirname(file), named)
+        if not os.path.isabs(named) and not os.path.lexists(os.path.join(top, file)):
+            raise Refused(f"can't find {file}, so the file that {key} includes is unknown. Inspect it")
+        if (scope, path) in seen:
+            continue
+        seen.add((scope, path))
+        try:
+            if not stat.S_ISREG(os.stat(path).st_mode):
+                raise Refused(f"{path}, included by {key}, is not a file, so its settings are unknown. Inspect it")
+        except (FileNotFoundError, NotADirectoryError):
+            continue  # Git ignores it too.
+        except OSError as error:
+            raise Refused(f"can't read {path}, included by {key}: {error.strerror}") from None
+        inside = [(scope, path, *rest) for _, _, *rest in settings("--file", path, "--no-includes", cwd=cwd)]
+        added += inside
+        waiting += inside
+    return added
+
+
+def check_worktree_setup(cwd):
+    """core.hooksPath disables hook files, but Git can also run hooks and filters from its configuration."""
+    byhand = (
+        "Inspect all of it first. If you trust it, record the worktree with plan, create it yourself with "
+        "`GIT_ALLOW_PROTOCOL= GIT_NO_LAZY_FETCH=1 git -c core.hooksPath=/dev/null -c core.fsmonitor=false worktree "
+        "add`, which keeps hook files, the file monitor and downloads by a partial clone off, and confirm it. Your own "
+        "and the system's filters and any GIT_CONFIG settings in your shell still apply"
+    )
+    found = list(settings("--includes", cwd=cwd))
+    conditional = conditional_settings(found, cwd)  # They may apply only in the new checkout or on its branch.
+    direct = {key for _, _, key, _ in settings("--no-includes", cwd=cwd)}
+    enabled = {}
+    for _, _, key, value in found + conditional:
+        if key.startswith("hook.") and key.endswith(".enabled"):
+            off = value is not None and value.lower() in ("false", "no", "off", "0", "")
+            enabled[key] = enabled.get(key, False) or not off
+    hooks, filters = [], []
+    for scope, file, key, value in found + conditional:
+        if (
+            key.startswith("hook.")
+            and key.endswith(".event")
+            and not QUIET_EVENT.fullmatch("?" if value is None else value)
+        ):
+            switch = f"{key[: -len('.event')]}.enabled"
+            # A switch in an included file may not apply in the new checkout, so it can't turn a hook off by itself.
+            if enabled.get(switch, True) or switch not in direct:
+                hooks.append(f"{key} is {value} in {file}")
+        # Filters from the person's own or the system's settings are theirs to trust.
+        if FILTER_KEY.search(key) and scope not in ("system", "global"):
+            filters.append(f"{key} in {file}")
+    # Name every one, because creating the worktree by hand runs them all.
+    reasons = []
+    if hooks:
+        reasons.append(f"configured Git hooks could run during checkout: {', '.join(dict.fromkeys(hooks))}")
+    if filters:
+        named = ", ".join(dict.fromkeys(filters))
+        reasons.append(f"this repository sets its own Git filters, which a checkout would run: {named}")
+    if reasons:
+        raise Refused(f"{'. Also, '.join(reasons)}. {byhand}")
+
+
 def worktree(args):
     """Create a branch and its own worktree from an exact commit, and record both around it."""
     record = Record(args.record)
@@ -575,42 +875,113 @@ def worktree(args):
     base = commit(args.base, args.repo)
     if not base:
         raise Refused(f"{args.base} is not a commit here")
-    git("check-ref-format", "--branch", args.branch, cwd=args.repo)
+    if git("check-ref-format", "--branch", args.branch, cwd=args.repo) != args.branch:
+        raise Refused("give the literal name of the new branch")
     path, ref = full_path(args.path), f"refs/heads/{args.branch}"
     if not Path(path).parent.is_dir():
         raise Refused(f"{Path(path).parent} is not a folder")
-    if repository_filters(args.repo):
-        raise Refused(
-            "this repository sets its own Git filters, and a checkout would run them. "
-            "If you trust them, create the worktree yourself and record it with plan and confirm"
-        )
-    for entry in worktrees(args.repo):
-        # The primary checkout may hold ignored worktree folders by convention. Another linked one may not.
-        if entry["worktree"] == path:
-            raise Refused(f"{path} is already registered as a worktree")
+    check_worktree_setup(args.repo)
     wanted, made = (("branch", ref), ("worktree", path)), []
     for kind, locator in wanted:
         check_absent(kind, locator, record.resources().values(), args.repo)  # Both, before either is recorded.
-    for kind, locator in wanted:
-        values = {"kind": kind, "locator": locator, "origin": "ours", "purpose": args.purpose, "creator": args.creator}
-        given = argparse.Namespace(
-            record=args.record, repo=args.repo, disposal="after merge", consumer=args.consumer, **values
-        )
-        try:
+    try:
+        for kind, locator in wanted:
+            values = {
+                "kind": kind,
+                "locator": locator,
+                "origin": "ours",
+                "purpose": args.purpose,
+                "creator": args.creator,
+            }
+            given = argparse.Namespace(
+                record=args.record, repo=args.repo, disposal="after merge", consumer=args.consumer, **values
+            )
             made.append(plan(given)[0]["id"])
-        except Refused:
-            for name in made:
-                note = "another writer has the worktree's path, so nothing was created"
-                record.add(name, "settled", outcome="never created", evidence=note)
-            raise
+        # Recheck after both plans. Git can create a branch before it notices another checkout using it.
+        check_worktree_setup(args.repo)
+        for kind, locator in reversed(wanted):  # Check registered branches last.
+            check_absent(kind, locator, [], args.repo)
+    except Refused:
+        for name in made:
+            record.add(name, "settled", outcome="never created", evidence="refused before running git worktree add")
+        raise
     git("worktree", "add", "--quiet", "-b", args.branch, path, base, cwd=args.repo)
     folder = git("rev-parse", "--absolute-git-dir", cwd=path)
-    Path(folder, TOKEN_FILE).write_text(f"{record.about['run']} {made[1]}\n", encoding="utf-8")
-    for name in made:
+    checkout = live("worktree", path, args.repo)
+    if not isinstance(checkout, dict) or checkout.get("branch") != ref or checkout.get("head") != base:
+        raise Refused("the new checkout changed before it could be recorded. Reconcile both pending resources")
+    branch = live("branch", ref, args.repo)
+    if not branch or branch["symbolic"] or branch["oid"] != base:
+        raise Refused("the new branch changed before it could be recorded. Reconcile both pending resources")
+    allocation = {
+        "ref": ref,
+        "base": base,
+        "worktree": made[1],
+        "path": path,
+        "creation": branch["born"],
+    }
+    record.add(made[0], "allocated", allocation=allocation)
+    checkout["token"] = f"{record.about['run']} {made[1]}"
+    write_new(Path(folder), TOKEN_FILE, (checkout["token"] + "\n").encode())
+    for name, expected in zip(made, (branch, checkout)):
         note = f"created by this helper from {base}"
-        confirm(argparse.Namespace(record=args.record, repo=args.repo, id=name, identity=None, evidence=note))
+        receipt = argparse.Namespace(record=args.record, repo=args.repo, id=name, identity=None, evidence=note)
+        confirm(receipt, expected=expected)
     result = {"branch": ref, "path": path, "base": base, "ids": {"branch": made[0], "worktree": made[1]}}
-    return {**result, "note": "Repository hooks were not run."}, 0
+    return {**result, "note": "Git hook files were disabled and no enabled checkout hooks were configured."}, 0
+
+
+def branch_tip(name, cwd):
+    """Read a direct local or tracking branch. Never let revision syntax or a tag select its commit."""
+    if name.startswith("refs/"):
+        candidates = [name]
+    else:
+        candidates = [f"refs/{name}", f"refs/heads/{name}", f"refs/tags/{name}", f"refs/remotes/{name}"]
+        candidates.append(f"refs/remotes/{name}/HEAD")
+    if "\ufffd" in name or git("check-ref-format", candidates[0], cwd=cwd, check=False) is None:
+        raise Refused(f"{name} is not a branch name")
+    rows = git("for-each-ref", "--format=%(refname) %(objectname) %(objecttype) %(symref)", *candidates, cwd=cwd)
+    # Patterns also match descendants. Only ASCII spaces and newlines separate Git's fields and rows.
+    matches = [row for row in rows.split("\n") if row.partition(" ")[0] in candidates]
+    if not matches:
+        raise Refused(f"{name} does not exist here")
+    if len(matches) != 1 or name == "HEAD" or OID.fullmatch(name):
+        raise Refused(f"{name} is ambiguous. Give the full branch ref")
+    ref, oid, kind, *symbolic = matches[0].rstrip(" ").split(" ")
+    if symbolic or kind != "commit" or not ref.startswith(("refs/heads/", "refs/remotes/")):
+        raise Refused(f"{name} is not a direct local or remote-tracking branch")
+    return ref, oid
+
+
+def check_checkout(path, expected, differ, unknown, empty):
+    """Check each gitlink in its own checkout, including its own filter and hidden-file checks."""
+    if not path.is_dir() or git("rev-parse", "--show-toplevel", cwd=path) != str(path):
+        unknown.append(f"{path} is not an initialized checkout")
+        return
+    if git("show-ref", "--verify", "--hash", "HEAD", cwd=path) != expected:
+        differ.append(f"{path} is not at the expected head {expected}")
+    if repository_filters(path):
+        unknown.append(f"{path} sets its own Git filters, which status would run, so its edits are unknown")
+        return
+    # Override ignore=all to check staged and changed gitlinks. Don't run status inside a child before
+    # checking its settings: even an ordinary status there could execute a repository's filter program.
+    if git("status", "--porcelain", "--untracked-files=normal", "--ignore-submodules=dirty", cwd=path):
+        differ.append(f"{path} has uncommitted changes")
+        return
+    for entry in git("ls-files", "-v", "--stage", "-z", cwd=path).split("\0"):
+        if re.match(r"[a-zS] ", entry):
+            unknown.append(f"{path} has files that hide their edits, by skip-worktree or assume-unchanged")
+            return
+        if entry.startswith("H 160000 "):
+            info, _, name = entry.partition("\t")
+            child = path / name
+            if "\ufffd" in name or "\n" in name or os.path.realpath(child) != str(child):
+                unknown.append(f"{path} has a submodule whose path can't be verified")
+                continue
+            if child.is_dir() and not os.listdir(child):
+                empty.append(str(child))  # Not initialized, as in every new worktree. It holds nothing to check.
+                continue
+            check_checkout(child, info.split()[2], differ, unknown, empty)
 
 
 def revisions(args):
@@ -618,28 +989,46 @@ def revisions(args):
     differ, unknown, facts = [], [], {}
     for name in ("base", "head", "integration"):
         value = getattr(args, name)
-        if value and not OID.fullmatch(value):
+        if value is None:
+            continue
+        if not OID.fullmatch(value):
             raise Refused(f"--{name} needs a full commit ID, because a branch name can move")
-        if value:
-            facts[name] = commit(value, args.repo)
-            if facts[name] is None:
-                unknown.append(f"{name} {value} is not in this repository")
+        facts[name] = value if commit(value, args.repo) == value else None
+        if facts[name] is None:
+            unknown.append(f"{name} {value} is not in this repository as a commit")
     if git("rev-parse", "--is-shallow-repository", cwd=args.repo) == "true":
         unknown.append("the history is shallow, so ancestry can't be proven")
     facts["repository"] = repository(args.repo)
+    if os.path.lexists(Path(facts["repository"]["common_dir"], "info", "grafts")):
+        unknown.append("local grafts can change ancestry and integration parents")
+    if args.remote_ref and not args.remote:
+        unknown.append("--remote-ref needs --remote to check the requested branches")
     if args.record and Record(args.record).about["repository"] != facts["repository"]:
         differ.append("this is not the repository the record belongs to")
     if facts.get("base") and facts.get("head"):
         facts["merge_base"] = git("merge-base", facts["base"], facts["head"], cwd=args.repo, check=False)
-        if facts["merge_base"] != facts["base"]:
-            differ.append("the head does not contain the base")
+        if not facts["merge_base"]:
+            differ.append("the head does not contain the base and no common ancestor was found")
+        elif facts["merge_base"] != args.base and not args.integration:
+            unknown.append("the head lacks base commits. Give the tested prospective merge ID with --integration")
+    known = {}
     for label, name, expected in (("target", args.target, args.base), ("branch", args.branch, args.head)):
-        if not name:
+        if name is None:
             continue
-        facts[label] = commit(name, args.repo)
-        if facts[label] is None:
-            unknown.append(f"{label} {name} does not exist here")
-        elif facts[label] != expected:
+        try:
+            ref, facts[label] = branch_tip(name, args.repo)
+        except Refused as error:
+            facts[label] = None
+            unknown.append(f"{label} {error}")
+            continue
+        facts[f"{label}_ref"] = ref
+        if args.remote:
+            # Infer pins for --remote-ref only from resolved branches. Two different pins need an explicit ID.
+            for prefix in ("refs/heads/", f"refs/remotes/{args.remote}/"):
+                if ref.startswith(prefix):
+                    branch = ref.removeprefix(prefix)
+                    known[branch] = expected if known.get(branch, expected) == expected else None
+        if facts[label] != expected:
             ancestor = (
                 git("merge-base", "--is-ancestor", expected, facts[label], cwd=args.repo, check=False) is not None
             )
@@ -647,25 +1036,27 @@ def revisions(args):
                 f"{label} {name} {'advanced' if ancestor else 'was replaced'}: {expected} is now {facts[label]}"
             )
     if facts.get("integration"):
-        facts["parents"] = git("rev-parse", f"{facts['integration']}^@", cwd=args.repo).split()
-        inputs = {args.base, args.head}
-        if not inputs <= set(facts["parents"]) and facts["integration"] != args.head:
-            unknown.append(
-                "the integration doesn't have the base and head as parents, so show another way what it holds"
-            )
+        # An exact ID pins the tree. Record it for comparison with test evidence, including conflict resolutions.
+        inputs = git("rev-parse", f"{args.integration}^{{tree}}", f"{args.integration}^@", cwd=args.repo, check=False)
+        if not inputs:
+            unknown.append("could not inspect the integration tree and parents")
+        else:
+            tree, *parents = inputs.split()
+            facts.update(tree=tree, parents=parents)
+            fast_forward = args.integration == args.head and facts.get("merge_base") == args.base
+            if not fast_forward and parents != [args.base, args.head]:
+                unknown.append(
+                    "the integration doesn't have the base and head as parents in order with no other inputs"
+                )
+    empty = []
     for path in args.worktree or []:
-        if commit("HEAD", path) != args.head:
-            differ.append(f"{path} is not at the head")
-        if repository_filters(path):
-            unknown.append(f"{path} sets its own Git filters, which status would run, so its edits are unknown")
-        elif git("status", "--porcelain", "--untracked-files=normal", cwd=path):
-            differ.append(f"{path} has uncommitted changes")
-        elif re.search(r"^[a-zS] ", git("ls-files", "-v", cwd=path), re.MULTILINE):
-            unknown.append(f"{path} has files that hide their edits, by skip-worktree or assume-unchanged")
+        try:
+            check_checkout(Path(os.path.realpath(path)), args.head, differ, unknown, empty)
+        except (OSError, Refused) as error:
+            unknown.append(f"could not inspect {path}: {error}")
+    if empty:
+        facts["uninitialized_submodules"] = empty
     if args.remote:
-        # The commit each remote branch should have: as given, or that of the --branch or --target with its name.
-        known = {re.sub(r"^refs/heads/", "", args.branch or ""): args.head}
-        known[re.sub(rf"^(refs/heads/|(refs/remotes/)?{re.escape(args.remote)}/)", "", args.target or "")] = args.base
         wanted = {}
         for given in args.remote_ref or []:
             name, _, oid = given.partition("=")
@@ -778,6 +1169,9 @@ def main(argv=None):
     command.add_argument("id")
     command.add_argument("--evidence", help="how you know this run created it")
     command.add_argument("--identity", help="a service's instance ID")
+    command.add_argument(
+        "--instead-of", action="append", help="an instance ID confirmed by mistake, to end a conflict, repeatable"
+    )
     for name in ("use", "release"):
         command = add(name, consumers, f"{'add' if name == 'use' else 'remove'} a consumer of a resource")
         command.add_argument("id")

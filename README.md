@@ -321,6 +321,8 @@ Run `retro` in the chat where the work happened. From a chat where the skill has
 
 `wrap` summarizes one session. `prune` inventories the selected repository, including leftovers from earlier sessions. Both default to reporting. For cleanup limited to the current session, try `wrap Remove this session’s eligible merged worktrees and leave a handoff here`. Run `prune local`, `prune remote`, or `prune worktrees` to request removal of eligible resources in that category. **`prune all` requests deletion across all three categories.** Uncertain items stay in place with a reason. The shared cleanup rules also apply to `deliver`, which automatically reclaims verified private resources it created after confirmed merge and final use. This includes isolated installs, fixtures, caches and test output. Keep evidence and deliverables outside disposable paths. See [local deletion prerequisites](skills/prune/SKILL.md#guarded-local-deletion).
 
+Prune checks the intended branch even when a tag shares its name. It reports which branches still need their upstream and looks for scripts that read commits the removal would drop. The [assessment helper](skills/prune/SKILL.md#collect-the-local-facts) finds full and abbreviated IDs, and IDs shorter than seven digits when they follow `git` on the same line, as in `git diff main..ab1234`, but not after ` -- ` or `#`. Check indirect uses, such as short IDs supplied through variables, before removing the last ref.
+
 ### Independent reviews
 
 Try `panel Review this PR`, `panel Review my uncommitted changes`, or `panel Review this plan`. A direct panel defaults to three perspectives. It reports evidence, disagreements, and a verdict of **CLEAN**, **FINDINGS**, or **BLOCKED**. It posts nothing to GitHub. Ask “Is this safe to merge?” to include how the change works with the target branch.
@@ -343,9 +345,11 @@ For a large run, try `coordinate Finish onboarding locally, prioritize throughpu
 
 If several unrelated checks already fail on the target, you can authorize a bounded set of repairs for this run. For example, “Fix up to two existing layout failures in the affected screens. Keep all thresholds. Ask before changing shared components.” Anything beyond those limits needs a separate decision. Permission to fix a failure never grants permission to merge with it.
 
-Both use the same per-item checks. Publication requires local verification and clean independent review, unless you waive the check of a late edit as described above. Repository permissions, protections, and required approvals still apply. You can ask to leave a PR open and still wait for CI. Merges need a way to protect the reviewed change and its integration with the target. Without that guarantee the lead holds the merge and flags any independent automation. After a merge, cleanup keeps worktrees with unfamiliar ignored files and branches that cannot be safely deleted at the reviewed revision.
+Both use the same per-item checks. Publication requires local verification and clean independent review, unless you waive the late edit check described above or explicitly skip review when opening a [Coverage PR](#test-coverage). Repository permissions, protections, and required approvals still apply. You can ask to leave a PR open and still wait for CI. Merges need a way to protect the reviewed change and its integration with the target. Without that guarantee the lead holds the merge and flags any independent automation. After a merge, cleanup keeps worktrees with unfamiliar ignored files and branches that cannot be safely deleted at the reviewed revision.
 
 Use `ci` to investigate failing checks before deciding whether to fix code or retry a job. Diagnosis alone makes no remote changes. `ci Fix the failing tests` routes repairs through `coordinate` and keeps them local. Ask explicitly for a PR, merge, or rerun if needed.
+
+The [delivery helper](skills/deliver/SKILL.md#let-the-helper-keep-the-record) checks worktree registrations before allocating a branch. It disables hook files and holds automatic setup when the Git configuration, or a file it includes conditionally, sets a hook that would run then or a repository filter. A moved checkout or conflicting service identity needs reconciliation, and you can name a service ID that was a mistake. In a repository without branch reflogs, the lead must say how it knows that a branch is its own. Check candidates by full branch refs. For diverging histories, compare the recorded merge commit, tree and ordered inputs with the revision actually tested.
 
 Delivery checks start early, including during dependency audits on delivery runs. Informed merge instructions can cover the usual automatic deployment. Unexpected environments, manual deployments, releases and package publication need separate authority.
 
@@ -357,6 +361,8 @@ Run `coverage` to find high-risk gaps, add local tests, and verify which regress
 
 For larger requests, `coverage` can rank overlapping gaps with `triage`, diagnose failed checks with `ci`, and prepare a handoff with `wrap`. Ask for independent review to use `panel`. One delivery uses `deliver` and a queue uses `coordinate`. Internal routing keeps changes local unless you request publication.
 
+In a run you start with `coverage`, you can explicitly say “open the PR and skip the review” up front or after local work. It applies to each PR you ask to open, including several from one coordinated run, while the change is limited to tests and fixtures. The PR and final report name the unreviewed commit and state that no independent review ran. This [exception](skills/deliver/SKILL.md#opening-a-coverage-pr-without-review) preserves project requirements, other checks and outstanding findings. Later pushes and merging need independent review. Edits to the PR description don't.
+
 ```text
 coverage Strengthen retry tests and have the panel skill review the result locally.
 coverage Cover the two highest-risk independent gaps in parallel. Leave both PRs open.
@@ -366,7 +372,7 @@ If you installed the original standalone skill, rerun `python3 install.py covera
 
 ### Test drive
 
-Run `test-drive` to check a change in the running product instead of trusting the tests alone. It follows the project's own `verify` or run instructions when there are some, and otherwise works out how to start the website, CLI, service, library or app. Then it tries to break the change and reports **WORKS**, **BROKEN** or **UNVERIFIED** with the steps it ran. If the product doesn't start, the change stays unverified. It reports faults without fixing them.
+Run `test-drive` to check a change in the running product instead of trusting the tests alone. It follows the project's own `verify` or run instructions when there are some, and otherwise works out how to start the website, CLI, service, library or app. Then it tries to break the change and reports **WORKS**, **BROKEN** or **UNVERIFIED** with the steps it ran. **BROKEN** also covers a build or startup failure that the change caused or promised to fix. The verdict stays **UNVERIFIED** when a missing prerequisite, an unrelated older fault or an unclear cause prevents verification. With no change to judge, a failure that repeats after the documented setup is **BROKEN**, even when its cause is unclear. It reports faults without fixing them.
 
 ```text
 test-drive Confirm the double-submit fix.

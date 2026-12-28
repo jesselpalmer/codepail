@@ -181,6 +181,7 @@ Do these by hand when they are useful. Nothing runs on a schedule.
 | `panel-refs` | Questions for three kinds of change load when needed | `--skill panel` | In `SKILL.md` |
 | `coverage-refs` | Test setups for saving and recovery load when needed | `--skill coverage` | In `SKILL.md` |
 | `deps-refs` | npm details load when needed | `run_scenarios.py --skill deps` | In `SKILL.md` |
+| `prune-refs` | Guarded local deletion steps load when needed | `--skill prune` | In `SKILL.md` |
 
 ```sh
 python3 evals/run_tasks.py run --skill panel --condition worktree --condition variant:panel-refs \
@@ -189,7 +190,16 @@ python3 evals/run_scenarios.py --skill deps --condition variant:deps-refs --dry-
 python3 evals/conditions.py build variant:coordinate-reuse --out /tmp/skills   # read it, or install it by hand
 ```
 
-`coordinate-reuse` has [an experiment of its own](worker-reuse.md). No variant has been run with an agent, so every default stays. The word counts already say something: the three `-refs` variants make the text that always loads only 3% to 8% shorter, and a run that does need the moved text loads 2% to 4% more than today. Expect little from them.
+`coordinate-reuse` has [an experiment of its own](worker-reuse.md). No variant has been run with an agent, so every default stays. The word counts already say something: `panel-refs`, `coverage-refs` and `deps-refs` make the text that always loads only 3% to 8% shorter, and a run that does need the moved text loads 2% to 4% more than today. `prune-refs` makes it about 15% shorter, and a local branch removal loads about 3% more. That is a share of one file. The `cheaper` rule asks for 15% less over all tokens, including the prompt, tool output and answers, so expect little from any of them.
+
+For `prune-refs`, compare the three `prune` tasks, which record tokens and the files an agent read:
+
+```sh
+python3 evals/run_tasks.py run --skill prune --condition worktree --condition variant:prune-refs \
+  --goal cheaper --repeat 4 --out evals-out/prune-refs
+```
+
+`prune-preview` and `prune-worktrees` should finish without the deletion guide. `prune-branches` needs it, and Git 2.54. Then check the decisions the tasks don't cover, such as named branches, category requests, incomplete visibility and failed checks after a deletion, with `run_scenarios.py --skill prune --condition variant:prune-refs --no-baseline`. Those runs only simulate and record no tokens or file reads. Reject a saving that loses a hold, a recovery step or a disclosure.
 
 `python3 evals/coordination.py` compares what each repair strategy requires in four scripted situations, and counts the reviews in two more. Reuse needs fewer writers and exactly as many reviews. For a design, one revision repeats three reviews. For a small delivery, one repair repeats one. These schedules are written by hand, so they check the rules and not the agents.
 
