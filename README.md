@@ -353,7 +353,7 @@ Run `coverage` to find high-risk gaps, add local tests, and verify which regress
 
 For larger requests, `coverage` can rank overlapping gaps with `triage`, diagnose failed checks with `ci`, and prepare a handoff with `wrap`. Ask for independent review to use `panel`. One delivery uses `deliver` and a queue uses `coordinate`. Internal routing keeps changes local unless you request publication.
 
-In a run you start with `coverage`, you can explicitly say “open the PR and skip the review” up front or after local work. It applies to each PR you name, including several from one coordinated run, while the change is limited to tests and fixtures. The PR and final report name the unreviewed commit and state that no independent review ran. This [exception](skills/deliver/SKILL.md#opening-a-coverage-pr-without-review) preserves project requirements, other checks and outstanding findings. Later pushes and merging need independent review. Edits to the PR description don't.
+In a run you start with `coverage`, you can explicitly say “open the PR and skip the review” up front or after local work. It applies to each PR you ask to open, including several from one coordinated run, while the change is limited to tests and fixtures. The PR and final report name the unreviewed commit and state that no independent review ran. This [exception](skills/deliver/SKILL.md#opening-a-coverage-pr-without-review) preserves project requirements, other checks and outstanding findings. Later pushes and merging need independent review. Edits to the PR description don't.
 
 ```text
 coverage Strengthen retry tests and have the panel skill review the result locally.

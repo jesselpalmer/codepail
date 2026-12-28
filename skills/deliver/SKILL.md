@@ -42,17 +42,17 @@ python3 "$helper" revisions --record "$record" --base "$base_oid" --head "$head_
   --branch "refs/heads/$name" --target "refs/remotes/origin/$target" --worktree "$path"
 ```
 
-Use the record path from `start`, full refs and the head checkout. For a divergent candidate add `--integration` with the tested merge ID and verify its tree and ordered parents (base, head) against test evidence. Check live remotes with `--remote`.
+Use the record path from `start`, full refs and the head checkout. For a divergent candidate add `--integration` with the tested merge ID and verify its tree and ordered parents (base, head) against test evidence. Check live remotes with `--remote` and `--remote-ref`.
 
-Output is evidence, never permission. `advanced` and `rewritten` are normal after your own work. Hold conflicts, moved checkouts, `unproven`, `replaced`, `differs`, `unknown` and unexpected absence. Without a reflog (reftable, bare repositories) your own commits read `unproven` and an unmoved branch `used`. Establish ownership separately and record it with `confirm --evidence`, or `removing --evidence` for `used`. Correct a mistaken service ID with `confirm --instead-of`.
+Output is evidence, never permission. `advanced` and `rewritten` are normal after your own work. Hold conflicts, moved checkouts, `unproven`, `replaced`, `differs`, `unknown` and unexpected absence. Without a reflog (reftable, bare repositories) your own commits read `unproven` and an unmoved branch `used`. Establish ownership separately and record it with `confirm --evidence`, or `removing --evidence` for `used`. End a service ID conflict by confirming the right ID with `--instead-of`.
 
-Worktree creation disables hook files, so run setup separately. If it refuses configured hooks or filters, inspect those it names. Create the checkout by hand only if you trust them, with `plan` before and `confirm` after. Record the goal, allowed actions, deadline and limits alongside.
+Worktree creation disables hook files, so run setup separately. If it refuses hooks or filters, inspect all it names. Only if you trust them, `plan` the checkout, create it with the command given and `confirm` it. Record the goal, allowed actions, deadline and limits alongside.
 
 ## Check delivery conditions early
 
 For remote delivery, inspect the repository and host before implementation or adoption. Record the target, protections, approvals, permitted merge methods, queues, and effects of pushes, PRs and merges. Check provider settings, triggers, recent runs and billing blockers. Identify required and optional checks, local equivalents, and whether CI is enabled, absent by design, disabled, or unknown. Empty results alone settle nothing.
 
-For full delivery, disclose early which branches tools can safely remove after merge and why. Require exact direct refs, reviewed tips and exclusion of concurrent local checkouts. Recheck at removal. Missing manual cleanup alone need not block merge. Apply host-deletion safeguards before any automatic trigger.
+For full delivery, disclose early which branches tools can safely remove after merge or must keep, and why. Require exact direct refs, reviewed tips and exclusion of concurrent local checkouts. Recheck at removal. Missing manual cleanup alone need not block merge. Apply host-deletion safeguards before any automatic trigger.
 
 Name automatic deployment triggers and environments. Clear merge authority that already covers the known routine deployment includes it. Otherwise disclose it and resolve authority first. Unexpected environments, manual deploys, releases and package publication need separate authority.
 
@@ -94,7 +94,7 @@ Freeze the candidate. Use the review protocol in delivery mode unless [the proje
 
 ### Opening a Coverage PR without review
 
-When a run started through Coverage, even a coordinated one, changes only tests and fixtures, users may explicitly skip initial independent review for each PR they name, up front or after local work. This waives the clean verdict solely to push the pinned candidate and open that PR. Record the waiver and unreviewed commit. Name it in the PR and final report and state that no independent review ran. Preserve prerequisites, project rules, approvals and checks. The waiver covers a review blocked only for lack of reviewers, never findings. Require independent review before later pushes and merge, but not PR description edits.
+When a run started through Coverage, even a coordinated one, changes only tests and fixtures, users may explicitly skip initial independent review for each PR they ask to open, up front or after local work. This waives the clean verdict solely to push the pinned candidate and open that PR. Record the waiver. In the PR and final report name the unreviewed commit and say that no independent review ran. Preserve prerequisites, approvals, checks and project rules, including one that requires review first. The waiver covers a review blocked only for lack of reviewers, never findings. Require independent review before later pushes and merge, but not PR description edits.
 
 ### Use the project's own review process
 
@@ -112,7 +112,7 @@ Where this skill calls for a clean verdict or a reviewed revision, use the exact
 
 When adopting a PR and before remote writes, inspect auto-merge, queue status and automation. Apply the merge and cleanup constraints below to anything a write could trigger. Hold any action that could trigger an out-of-scope merge, release, deployment, or package publication, or outrun required checks and reviews. Change automation only with authorization. If an existing PR may merge independently, report that risk promptly and never promise it will stay open.
 
-Before any remote write and before declaring an unmerged result current, check the allowed stage, intended repository, current target, candidate, and any live PR. Refresh the target even for local-only work. Reconcile remote state before retrying writes. Never overwrite unexpected commits. After merge, verify the result and use the cleanup checks below.
+Before any remote write and before declaring an unmerged result current, check the allowed stage, intended repository, current target, candidate, and any live PR. Refresh the target even for local-only work, using permitted reads. Reconcile remote state before retrying writes. Never overwrite unexpected commits. After merge, verify the result and use the cleanup checks below.
 
 - A changed candidate, including a rebase or conflict fix, invalidates checks and reviews. The only exception is an edit handled under the project's own review process above. A retargeted PR needs a new scope decision, verification, and fresh review against the new base.
 - When the base advances, repeat scope and integration checks. Repeat all reviews if the effective diff, assumptions, or behavior changed. For an immaterial advance, record why the evidence still applies, the original reviewed pair, and the new integration result.
@@ -149,12 +149,12 @@ For every merge path, protect the destination repository and branch identity, re
 
 Before enqueueing or enabling automatic merge, verify how the host enforces these conditions. A queue may combine earlier PRs with an unchanged head. Require applicable checks on the actual merge group and a way to stop for renewed review **before** materially different integration can land. Hold if those guarantees are missing. Monitor pending merges through confirmation or a concrete blocker, and revalidate when the group changes.
 
-Confirm the intended destination received the reviewed change. Verify the merged PR, original head and resulting target commit under the merge method used. Resolve discrepancies before claiming success or cleaning up.
+Verify the merged PR, original head and resulting target commit in the intended destination under the merge method used. Resolve discrepancies before claiming success or cleaning up.
 
-Before assessing or performing cleanup, or checking automation that could delete resources, read **Shared cleanup rules** in [Prune Merged Work](../prune/SKILL.md). Resolve and check this sibling the same way as the review protocol. If missing or incompatible, skip cleanup, hold actions that could trigger deletion, and report the same install command.
+Before assessing or performing cleanup, or checking automation that could delete resources, read **Shared cleanup rules** in [Prune Merged Work](../prune/SKILL.md). Check it like the review protocol. If missing or incompatible, skip cleanup, hold actions that could trigger deletion, and report the install command.
 
 Apply those rules in this lead, including to host-managed deletion. On resume recover this run’s record and reconcile pending removal intents before retrying triggers or removing dependents. Only remove permitted resources created by this run for the delivered work, after confirmed merge in full delivery. For private caller resources spanning items, require every relevant merge and last use. Bind delivery refs to the original reviewed head. Apply Prune’s narrow detached checkout exception separately to auxiliary work. Automatically reclaim each eligible resource using Prune’s rules once its last consumer finishes, including caller verification and rescans. Register outstanding caller needs before any deletion trigger. Carry deferred entries back to the caller even for one item. After last use the same lead saves evidence outside disposable paths and repeats this cleanup under the original limits. If blocked, retain needed inputs and report what remains. Preserve adopted resources. Never start a standalone sweep.
 
 ## Report at every stopping point
 
-Show the user the test results and proof, embedding or linking the actual UI captures in the report. Pass these through any calling workflow. Return the outcome, reviewed and integrated revisions, checks, review process and status, any unreviewed commit, exceptions, PR link, and cleanup. Include the private record location, surviving deliverables, verified removals, retained paths and refs, blockers and the next action. When called, return to the same lead for follow-up and scheduling. Otherwise stop.
+Show the test results and proof, embedding or linking the UI captures, also through any calling workflow. Return the outcome, reviewed and integrated revisions, checks, review process and status, any unreviewed commit, exceptions, PR link, and cleanup. Include the private record location, surviving deliverables, verified removals, retained paths and refs, blockers and the next action. When called, return to the same lead for follow-up and scheduling. Otherwise stop.
