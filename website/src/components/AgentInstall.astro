@@ -1,0 +1,54 @@
+---
+/**
+ * Install with an agent's own commands, one row per agent, then a read-only prompt to try. None of
+ * them needs Python or a clone. The commands are the README's (agentInstalls). The installer's
+ * three steps are Procedure.astro, on Get started.
+ */
+import CopyButton from './CopyButton.astro';
+import Prompt from './Prompt.astro';
+import SyntaxSwitch from './SyntaxSwitch.astro';
+import { commandLinesHtml } from '../lib/code-breaks.ts';
+import { tryPrompt } from '../lib/content.ts';
+import { agentInstalls } from '../lib/readme-content.ts';
+import { getRepository, skillByName } from '../lib/repo/index.ts';
+
+interface Props {
+  /** Starts the ids on the page, and names the agent switch. */
+  prefix: string;
+}
+
+const { prefix } = Astro.props;
+const repo = getRepository();
+// The first prompt must change nothing, which is what its note promises.
+const first = skillByName(repo, 'prune');
+if (first.catalog.reach !== 'reads' && first.catalog.reach !== 'asks') {
+  throw new Error(`The home page's first prompt runs ${first.name}, which is no longer read-only by default. Pick a read-only skill.`);
+}
+// Codex finds a plugin's skill only with the plugin's name in front, and the Codex row installs the plugin.
+const plugin = 'codepail';
+const promptId = `${prefix}-first`;
+const tryIt = tryPrompt(repo, first);
+---
+
+<ul class="proc proc-agents" aria-label="Install commands, by agent, and a first prompt">
+  {
+    agentInstalls().map(({ agent, lines, href, needs }) => (
+      <li class="proc-step">
+        <div class="proc-main">
+          <p class="proc-head"><span class="label">{agent}</span> <a class="proc-where" href={href} aria-label={`Details for ${agent}`}>Details</a>{needs !== undefined && <span class="proc-where">Needs {needs}</span>}</p>
+          <pre data-name={`Install in ${agent}`} tabindex="0" role="region" aria-label={`Install in ${agent}`}><code set:html={commandLinesHtml(lines)} /></pre>
+        </div>
+        <CopyButton text={lines.join('\n')} what={`the install commands for ${agent}`} />
+      </li>
+    ))
+  }
+  <li class="proc-step proc-try">
+    <div class="proc-main">
+      <p class="proc-head"><span class="label">Then try it</span> <span class="proc-where">Your agent</span></p>
+      <p class="proc-prompt"><Prompt skill={tryIt.skill} text={tryIt.text} id={promptId} codexPlugin={plugin} /></p>
+      <p class="proc-note">Start a new session first. This one is read-only: it reports what could be removed and deletes nothing. The plugin puts its name in front of every skill: <code>/{plugin}:{first.name}</code> in Claude Code and <code>${plugin}:{first.name}</code> in Codex, also where this site shows the short name. If you installed the skills another way, leave <code>{plugin}:</code> out.</p>
+      <SyntaxSwitch prefix={prefix} />
+    </div>
+    <CopyButton from={promptId} what="the first prompt" />
+  </li>
+</ul>

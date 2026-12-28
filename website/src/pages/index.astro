@@ -1,4 +1,5 @@
 ---
+import AgentInstall from '../components/AgentInstall.astro';
 import AgentsSheet from '../components/AgentsSheet.astro';
 import Code from '../components/Code.astro';
 import Disclosure from '../components/Disclosure.astro';
@@ -7,7 +8,6 @@ import Fig1 from '../components/Fig1.astro';
 import Figure from '../components/Figure.astro';
 import OutputBlock from '../components/OutputBlock.astro';
 import PartsList from '../components/PartsList.astro';
-import Procedure from '../components/Procedure.astro';
 import ReachGlyph from '../components/ReachGlyph.astro';
 import RunResult from '../components/RunResult.astro';
 import RunSteps from '../components/RunSteps.astro';
@@ -19,7 +19,7 @@ import { stopWords } from '../lib/content.ts';
 import { getDemos, NOT_RECORDED } from '../lib/demos.ts';
 import { CAPTURE_NOTE, installerRun } from '../lib/installer-output.ts';
 import { countWords, getRepository } from '../lib/repo/index.ts';
-import { readmeSentencesHtml, requirementsLine } from '../lib/readme-content.ts';
+import { installerCommand, readmeSentencesHtml } from '../lib/readme-content.ts';
 import { about, capitalize, listJoin, numberWord, plural } from '../lib/text.ts';
 import { releaseStatus, repoUrl, site, sourceUrl } from '../site.ts';
 
@@ -44,8 +44,8 @@ const dryLines = dryRun.output.split('\n').length;
 const short = recording.commit.slice(0, 7);
 const strip = [
   { label: 'Format', text: 'Plain Markdown, no runtime' },
-  { label: 'Installer', link: sourceUrl('install.py'), linkText: 'One Python file', text: ', no network requests' },
-  { label: 'Needs', text: requirementsLine() },
+  { label: 'Install', link: '/start#ways', linkText: 'Your agent’s own commands, no Python needed', text: '' },
+  { label: 'Needs', text: 'Git, and an agent that reads SKILL.md skills' },
   { label: 'Status', text: releaseStatus() },
   { label: 'License', link: sourceUrl('LICENSE'), linkText: site.license, text: '' },
 ];
@@ -73,22 +73,25 @@ const strip = [
           <p class="label cover-label" data-md="skip">{site.tagline.replace(/\.$/, '')}</p>
           <h1 id="cover-h">Skills for the rest of the job.</h1>
           <p class="lead">Your coding agent already writes code. {site.name} adds {count} skills for the work around it: decide what to do next, take one change through tests and review, find out why CI is red, see what the tests miss, ship the release.</p>
-          <p class="cover-actions" data-md="skip"><a class="action action-main" href="#install">Install in three steps</a><a class="action" href="#runs">See the recorded runs</a></p>
+          <p class="cover-actions" data-md="skip"><a class="action action-main" href="#install">Install {site.name}</a><a class="action" href="#runs">See the recorded runs</a></p>
           <p class="cover-agents"><span class="label">Checked in</span> {listJoin(checked.map((row) => row.name))}. <a href="#agents">Other agents</a></p>
         </div>
         <div class="cover-fig"><Fig1 id="fig1" partsOn="this page" /></div>
       </div>
       <dl class="strip" aria-label={`${site.name} at a glance`}>
-        {strip.map((item) => <div><dt>{item.label}</dt><dd>{item.link !== undefined && <Ext href={item.link}>{item.linkText}</Ext>}{item.text}</dd></div>)}
+        {strip.map((item) => <div><dt>{item.label}</dt><dd>{item.link !== undefined && (item.link.startsWith('/') ? <a href={item.link}>{item.linkText}</a> : <Ext href={item.link}>{item.linkText}</Ext>)}{item.text}</dd></div>)}
         <div><dt>Made by</dt><dd>{site.author.website !== null ? <Ext href={site.author.website}>{site.author.name}</Ext> : <a href="#site-made">{site.author.name}</a>}</dd></div>
       </dl>
     </div>
   </section>
 
-  <Section id="install" label="Install" heading="Three steps, and the first changes nothing.">
-    <Fragment slot="lead">With the installer, which needs Python. Or <a href="/start#ways">install with your agent’s own plugin or skill commands</a>, in Claude Code, Codex, GitHub Copilot CLI, Gemini CLI and others, or with <code>npx codepail</code>.</Fragment>
+  <Section id="install" label="Install" heading="Install it with your agent’s own commands.">
+    <Fragment slot="lead">Pick your agent and paste its commands into a terminal. They install all {count} skills, and none needs Python. For Claude chats and cloud sessions, <a href="/start#claude-apps-and-cloud-sessions">add the plugin to your account</a>.</Fragment>
     <div class="install-grid">
-      <Procedure prefix="cover" />
+      <div>
+        <AgentInstall prefix="cover" />
+        <p class="install-alt">Want to see every change before it is made? On macOS or Linux, <a href="/start#install">the Python installer</a> starts with a dry run, <Code text={installerCommand('--dry-run')} />, and links the skills from a clone you control.</p>
+      </div>
       <p class="cover-reach"><ReachGlyph level="publishes" /><span><b>{capitalize(numberWord(publishers.length))} of the {count} can push and merge</b> when you run them by name and add no limits: {publishers.map((skill, i) => <>{i > 0 && (i === publishers.length - 1 ? ' and ' : ', ')}<code>{skill.name}</code></>)}. Say <code>{stopWords(repo, 'local-only')}</code> or <code>{stopWords(repo, 'leave-open')}</code> to stop earlier. <a href="#control">Stopping points</a></span></p>
     </div>
   </Section>
@@ -127,12 +130,12 @@ const strip = [
       <div class="trust-grid">
         <SkillExcerpt id="excerpt" skill="ci" lines={11} />
         <dl class="sheet trust-sheet">
-          <div><dt>What you install</dt><dd>{count} <code>SKILL.md</code> files, {about(words)} words in all. Each has a {agentLength}<code>agents/openai.yaml</code> that gives Codex a display name and default prompt, and {scriptSkills.map((name, i) => <>{i === 0 ? '' : i === scriptSkills.length - 1 ? ' and ' : ', '}<code>{name}</code></>)} carry {numberWord(scripts.length)} Python helper scripts between them. No runtime, no background process, no telemetry.</dd></div>
+          <div><dt>What you install</dt><dd>{count} <code>SKILL.md</code> files, {about(words)} words in all. Each has a {agentLength}<code>agents/openai.yaml</code> that gives Codex a display name and default prompt, and {scriptSkills.map((name, i) => <>{i === 0 ? '' : i === scriptSkills.length - 1 ? ' and ' : ', '}<code>{name}</code></>)} carry {numberWord(scripts.length)} Python helper scripts between them. With <code>python3</code> missing, <code>prune</code> reports but can’t delete a local branch. The Claude Code plugin also copies the rest of this repository, which the skills don’t use. No runtime and no background process. The skills themselves send no usage data, and neither does the installer. The skills CLI, which <code>npx codepail</code> runs, sends anonymous usage data unless you <a href="/start#skills-cli">turn it off</a>.</dd></div>
           <div><dt>What your agent loads</dt><dd>When it starts, your agent loads only each skill’s name and description: {plural(startupWords, 'word')} for all {count}. It reads a <code>SKILL.md</code> when that skill runs, and the <code>SKILL.md</code> of any skill that one calls. <Ext href="https://agentskills.io/specification#progressive-disclosure">How the format loads skills</Ext></dd></div>
           <div><dt>What the installer does</dt><dd><Ext href={sourceUrl('install.py')}><code>install.py</code></Ext> is {plural(repo.installer.lines, 'line')} of standard-library Python. It makes no network requests and starts no other program. It creates folders{repo.installer.mkdirLine !== null && <> (<Ext href={`${sourceUrl('install.py')}#L${repo.installer.mkdirLine}`}>line {repo.installer.mkdirLine}</Ext>)</>} and symbolic links{repo.installer.symlinkLine !== null && <> (<Ext href={`${sourceUrl('install.py')}#L${repo.installer.symlinkLine}`}>line {repo.installer.symlinkLine}</Ext>)</>}, and never deletes, renames or replaces.</dd></div>
           <div><dt>What can change your repository</dt><dd>Nothing at install time. In use, {inReach('reads')} skills are read-only, {inReach('asks')} are read-only unless asked, {inReach('local')} change local files and {inReach('publishes')} can push and merge. Those are instructions to your agent, not a sandbox. <a href="/trust">How the limits work, and what enforces them</a></dd></div>
-          <div><dt>Updating</dt><dd>Skills are links into your clone, so they change only when you pull. Run <code>git pull --ff-only</code>. Then rerun the installer with the same skill names and options you used before.</dd></div>
-          <div><dt>Removing</dt><dd><Fragment set:html={removing} /> <a href="/start#uninstall">The command is in Get started</a></dd></div>
+          <div><dt>Updating</dt><dd>With the installer, skills are links into your clone, so they change only when you pull. Run <code>git pull --ff-only</code>. Then rerun the installer with the same skill names and options you used before. Installed another way? <a href="/start#ways">Each way’s section</a> says how to update.</dd></div>
+          <div><dt>Removing</dt><dd><Fragment set:html={removing} /> <a href="/start#uninstall">The command is in Get started</a>. Installed another way? <a href="/start#ways">Each way’s section</a> says how to remove it.</dd></div>
         </dl>
       </div>
       <Disclosure id="dry-run">

@@ -1,7 +1,7 @@
 import { getRepository } from './repo/index.ts';
 import { readText } from './repo/files.ts';
 import { readmeListItem, readmeParagraph, readmeSection, splitAtTable, withoutParagraphs } from './repo/readme.ts';
-import { codeBlocks } from './repo/tables.ts';
+import { codeBlocks, codeSpans } from './repo/tables.ts';
 import { renderInline, renderMarkdown } from './markdown.ts';
 
 /**
@@ -98,9 +98,9 @@ export function deliveryWarningHtml(): Promise<string> {
   return render(quote.replace(/^> ?/gm, ''));
 }
 
-/** The commands in the README's first shell block under a heading, one per line. */
-export function readmeCommandLines(heading: string): string[] {
-  const block = codeBlocks(readmeSection(source().readme, heading, { subsections: false })).find((b) => b.lang === 'sh');
+/** The commands in one of the README's shell blocks under a heading, the first unless `index` says otherwise, one per line. */
+export function readmeCommandLines(heading: string, index = 0): string[] {
+  const block = codeBlocks(readmeSection(source().readme, heading, { subsections: false })).filter((b) => b.lang === 'sh')[index];
   if (block === undefined) throw new Error(`README.md has no sh block under "${heading}" for the website to show.`);
   const lines = block.code.split('\n').map((line) => line.trim()).filter(Boolean);
   if (lines.length === 0) throw new Error(`The sh block under "${heading}" in README.md is empty.`);
@@ -126,17 +126,56 @@ export function installerCommand(...args: string[]): string {
 
 const INSTALLER = 'python3 install.py';
 
+/** One agent's own way to install every skill, as commands for a terminal. */
+export interface AgentInstall {
+  agent: string;
+  lines: string[];
+  /** Where Get started covers this way. */
+  href: string;
+  /** What the commands need besides the agent and Git. */
+  needs?: string;
+}
+
 /**
- * What installing needs, in a few words, from the first sentence of the README's installer section
- * ("On macOS or Linux, use Python 3.9 or later."), with Git, which the clone needs.
+ * The install commands that need no Python, one entry per agent, taken from the README's section
+ * on each. The build stops if a section no longer gives commands for the agent it is shown under.
  */
-export function requirementsLine(): string {
-  const install = readmeSection(source().readme, INSTALLER_HEADING, { subsections: false });
-  const match = /^On ([^,.]+), use (Python [\d.]+ or later)\./m.exec(install);
-  if (match?.[1] === undefined || match[2] === undefined) {
-    throw new Error(`README.md's "${INSTALLER_HEADING}" section should start "On <systems>, use Python <version> or later." The site shows it as what installing needs.`);
-  }
-  return `${match[1]}, Git, ${match[2]}`;
+export function agentInstalls(): AgentInstall[] {
+  const plugin = 'Install as a Codex or Copilot plugin';
+  const installs = [
+    // The README's block for Claude Code is slash commands, which can't be pasted together.
+    { agent: 'Claude Code', starts: 'claude ', lines: codeSpans(readmeSentences('From a shell, the same commands are')), href: '/start#plugin' },
+    { agent: 'Codex CLI', starts: 'codex ', lines: readmeCommandLines(plugin), href: '/start#codex-copilot' },
+    { agent: 'GitHub Copilot CLI', starts: 'copilot ', lines: readmeCommandLines(plugin, 1), href: '/start#codex-copilot' },
+    { agent: 'Gemini CLI', starts: 'gemini ', lines: readmeCommandLines('Install with Gemini CLI'), href: '/start#gemini' },
+    { agent: 'Antigravity and most others', starts: 'npx ', lines: codeSpans(readmeParagraph(source().readme, '[`npx codepail`]')).slice(0, 1), href: '/start#skills-cli', needs: nodeRequirement() },
+  ];
+  return installs.map(({ starts, ...install }) => {
+    if (install.lines.length === 0 || install.lines.some((line) => !line.startsWith(starts))) {
+      throw new Error(`README.md no longer gives "${starts.trim()}" commands where the website reads how to install in ${install.agent}. It found: ${install.lines.join(', ') || 'none'}.`);
+    }
+    return install;
+  });
+}
+
+/** The Node.js version the skills CLI and `npx codepail` need, as the README gives it: "Node.js 22.20 or later". */
+export function nodeRequirement(): string {
+  const section = readmeSection(source().readme, 'Install with the skills CLI', { subsections: false });
+  const match = /\bNode\.js \d+(?:\.\d+)* or later\b/.exec(section);
+  if (match === null) throw new Error('README.md\'s "Install with the skills CLI" section should say "Node.js <version> or later". The site shows it wherever it gives an npx command.');
+  return match[0];
+}
+
+const EVERY_SKILL = " --skill '*'";
+
+/**
+ * The skills CLI command that installs one skill with the skills it needs, which that CLI doesn't
+ * add by itself. It is the README's command for every skill, with names in place of the star.
+ */
+export function skillsCliCommand(skill: { name: string; installs: readonly string[] }): string {
+  const [all = ''] = readmeCommandLines('Install with the skills CLI');
+  if (!all.endsWith(EVERY_SKILL)) throw new Error(`README.md's skills CLI command should end with "${EVERY_SKILL.trim()}" so the site can name skills in its place. It is "${all}".`);
+  return [all.slice(0, -EVERY_SKILL.length), ...[skill.name, ...skill.installs].map((name) => `--skill ${name}`)].join(' ');
 }
 
 /**

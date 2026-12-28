@@ -18,7 +18,7 @@ const copy = (pathname: string) => new URL(markdownPath(pathname), site.url).hre
 
 const STYLE: Readonly<Record<InvocationStyle, (agents: string) => string>> = {
   slash: (agents) => `type \`/name\` in ${agents}`,
-  dollar: (agents) => `\`$name\` in ${agents}`,
+  dollar: (agents) => `\`$name\` in ${agents} (\`$codepail:name\` with the plugin)`,
   name: (agents) => `ask for the skill by name in ${agents}`,
 };
 

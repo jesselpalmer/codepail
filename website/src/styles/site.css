@@ -442,6 +442,11 @@ pre:focus-visible { outline-offset: -3px; }
 }
 .block.one { display: flex; align-items: flex-start; gap: 8px; padding: 5px; }
 .block.one pre { flex: 1 1 auto; min-width: 0; padding: 7px 11px; white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (max-width: 479px) {
+  /* beside Copy, "--skill do-the-things" is wider than what is left of the line */
+  .block.one { flex-direction: column; }
+  .block.one pre { align-self: stretch; }
+}
 dd > .block { margin-top: 8px; }
 dd > .block:first-child { margin-top: 0; }
 dd > .block + .quiet { margin-top: 8px; }
@@ -613,7 +618,7 @@ html:not(.js) body:has(.syn-in[value="name"]:checked) .proc-prompt .syn-slash.sy
   .cover .lead { font-size: 1.25rem; line-height: 1.55; }
 }
 
-/* Install: the three steps, with what can push and merge beside them */
+/* Install: each agent's commands, with what can push and merge beside them */
 .install-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 32px; }
 .cover-reach {
   display: grid; grid-template-columns: 16px minmax(0, 1fr); column-gap: 12px;
@@ -659,6 +664,14 @@ html:not(.js) body:has(.syn-in[value="name"]:checked) .proc-prompt .syn-slash.sy
   .proc-step { grid-template-columns: 20px minmax(0, 1fr); padding-right: 16px; }
   .proc-step > .copy { grid-column: 2; justify-self: start; margin-top: 12px; }
 }
+/* the same panel with one row per agent: no numbers, because the rows are alternatives */
+.proc-agents > .proc-step { grid-template-columns: minmax(0, 1fr) auto; }
+.proc-agents a.proc-where { color: var(--ink-2); }
+@media (max-width: 479px) {
+  .proc-agents > .proc-step { grid-template-columns: minmax(0, 1fr); }
+  .proc-agents > .proc-step > .copy { grid-column: 1; }
+}
+.install-alt { margin-top: 16px; color: var(--ink-2); max-width: 40em; }
 
 .strip {
   display: grid;

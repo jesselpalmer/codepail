@@ -20,7 +20,7 @@ import SyntaxSwitch from '../../components/SyntaxSwitch.astro';
 import Base from '../../layouts/Base.astro';
 import { carriesStop, examplePrompts, LOADING_SOURCE, mergeRulesUrl, partsOrder, phraseSource, splitPrompt, startupWords, stopPhrases, stopWords, tryPrompt } from '../../lib/content.ts';
 import { getDemos } from '../../lib/demos.ts';
-import { installerCommand } from '../../lib/readme-content.ts';
+import { installerCommand, nodeRequirement, skillsCliCommand } from '../../lib/readme-content.ts';
 import { countWords, getRepository, skillByName } from '../../lib/repo/index.ts';
 import { capitalize, listJoin, lowerFirst, numberWord, plural } from '../../lib/text.ts';
 import { changelogUrl, commitUrl, issueFormUrl, shortCommit, site, sourceUrl } from '../../site.ts';
@@ -120,7 +120,7 @@ const related = catalog.related.map((r) => skillByName(repo, r.skill));
               </div>
             )
           }
-          <p class="quiet sp-do-note">Change the words to fit your project.</p>
+          <p class="quiet sp-do-note">Change the words to fit your project. If you installed the plugin, type <code>/codepail:{skill.name}</code> in Claude Code or <code>${`codepail:${skill.name}`}</code> in Codex.</p>
         </section>
       </div>
     </div>
@@ -216,9 +216,9 @@ const related = catalog.related.map((r) => skillByName(repo, r.skill));
 
         <section class="sp-block" id="install" aria-labelledby="install-h">
           <h2 class="sp-h" id="install-h">Install just this one</h2>
-          <CommandBlock lines={installerCommand(skill.name)} what={`the install command for ${skill.name}`} />
-          <p>{skill.installs.length === 0 ? 'Links this skill and nothing else.' : <>Also links {skill.installs.map((name, i) => <>{i === 0 ? '' : i === skill.installs.length - 1 ? ' and ' : ', '}<code>{name}</code></>)}, which it needs.</>}{pushers.length > 0 && <> Of those, {pushers.map((name, i) => <>{i === 0 ? '' : i === pushers.length - 1 ? ' and ' : ', '}<code>{name}</code></>)} can push and merge when you run {pushers.length === 1 ? 'it' : 'them'} by name.</>}</p>
-          <p>Run it in your clone of {site.name}. New here? <a href="/start">Get started</a> has the steps that come before it.</p>
+          <CommandBlock lines={skillsCliCommand(skill)} what={`the install command for ${skill.name}`} />
+          <p>{skill.installs.length === 0 ? 'Installs this skill and nothing else.' : <>Also installs {skill.installs.map((name, i) => <>{i === 0 ? '' : i === skill.installs.length - 1 ? ' and ' : ', '}<code>{name}</code></>)}, which it needs.</>}{pushers.length > 0 && <> Of those, {pushers.map((name, i) => <>{i === 0 ? '' : i === pushers.length - 1 ? ' and ' : ', '}<code>{name}</code></>)} can push and merge when you run {pushers.length === 1 ? 'it' : 'them'} by name.</>}</p>
+          <p>Needs {nodeRequirement()}. Installing takes no Python and no clone. With the Python installer, in a clone of {site.name}: <Code text={installerCommand(skill.name)} />. <a href="/start#ways">Other ways to install</a>, by agent.</p>
         </section>
 
         {

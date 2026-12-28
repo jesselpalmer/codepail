@@ -82,6 +82,7 @@ if (bypass === undefined) throw new Error('The Trust page quotes deliver\'s rule
 const stillApply = await readmeSentencesHtml('Repository permissions, protections, and required approvals still apply');
 const askFirst = await readmeSentencesHtml('Agents that ask before running commands', 1);
 const skipPrompts = await readmeSentencesHtml('To skip the prompts', 2);
+if (!skipPrompts.includes('Avoid a rule that allows all of')) throw new Error('README.md should follow "To skip the prompts" with its warning against allowing all of git, because the Trust page quotes the two sentences together.');
 
 // The installer.
 const installer = repo.installer;
@@ -152,11 +153,11 @@ const description = `What each of ${site.name}’s ${repo.skills.length} skills 
     ]}
   >{site.name} is text your agent reads. This page says what that text can lead your agent to change, what limits it, and where to check each claim yourself.</DocHead>
 
-  <Section id="how" label="How it works" heading="How a skill works" lead="A skill is a Markdown file of instructions. Nothing runs when you install it.">
+  <Section id="how" label="How it works" heading="How a skill works" lead="A skill is a Markdown file of instructions. Installing a skill doesn’t run it.">
     <div class="flow">
       <dl class="sheet">
         <div><dt>A skill is</dt><dd><p>Plain Markdown. A skill is a file named <code>SKILL.md</code> that your agent reads and follows. It is instructions, not a program.</p><p>You call a skill by name. <Fragment set:html={chooses} /> <a href="#authority">What that does and does not start</a></p></dd></div>
-        <div><dt>What is installed</dt><dd><p>{instructions.length} <code>SKILL.md</code> files, {about(totalWords)} words in all, and {numberWord(helpers.all.length)} Python helper scripts, {helperLines.toLocaleString('en-US')} lines in all. <Fragment set:html={openaiYaml} /></p><p>Nothing runs when you install. There is no runtime, no background process and no telemetry: the installer makes no network requests and starts no other program, and the helpers start only <code>git</code>.</p></dd></div>
+        <div><dt>What is installed</dt><dd><p>{instructions.length} <code>SKILL.md</code> files, {about(totalWords)} words in all, and {numberWord(helpers.all.length)} Python helper scripts, {helperLines.toLocaleString('en-US')} lines in all. <Fragment set:html={openaiYaml} /> The Claude Code plugin also copies the rest of this repository, which the skills don’t use.</p><p>There is no runtime and no background process. The installer makes no network requests and starts no other program, and the helpers start only <code>git</code>.</p><p>The skills themselves send no usage data, and neither does the installer. The skills CLI, which <code>npx codepail</code> runs, sends anonymous usage data unless you <a href="/start#skills-cli">turn it off</a>.</p></dd></div>
         <div><dt>What your agent loads</dt><dd><p>When it starts, your agent loads only each skill’s name and description: {startupWords(repo)} words for all {repo.skills.length}. It reads a <code>SKILL.md</code> when that skill runs, and the <code>SKILL.md</code> of any skill that one calls. <Ext href={LOADING_SOURCE.url}>How the format loads skills</Ext></p></dd></div>
         <div><dt>Who runs the commands</dt><dd><p>Your agent. It chooses the commands and runs them on your machine, with your credentials and under its own permission settings. <a href="/runs/ci">The recorded <code>ci</code> run</a> shows every command one agent ran.</p></dd></div>
         <div><dt>Skills that call skills</dt><dd><p>The README: “<Fragment set:html={callsSkills} />”</p></dd></div>
@@ -287,8 +288,8 @@ const description = `What each of ${site.name}’s ${repo.skills.length} skills 
   <Section id="upkeep" label="Upkeep" heading="Updating and removing">
     <div class="flow">
       <dl class="sheet upkeep">
-        <div><dt>Updating</dt><dd><p>Skills are links into your clone, so they change only when you pull. Until you do, you keep running the text you have read. <a href="/start#update">How to update</a></p></dd></div>
-        <div><dt>Removing</dt><dd><p>Delete the links the installer made. There is nothing else to stop or unregister. <a href="/start#uninstall">The README’s steps, in Get started</a></p></dd></div>
+        <div><dt>Updating</dt><dd><p>With the installer, skills are links into your clone, so they change only when you pull. Until you do, you keep running the text you have read. <a href="/start#update">How to update</a>. Installed another way? <a href="/start#ways">Each way’s section</a> says how to update.</p></dd></div>
+        <div><dt>Removing</dt><dd><p>With the installer, delete the links it made. There is nothing else to stop or unregister. <a href="/start#uninstall">The README’s steps, in Get started</a>. Installed another way? <a href="/start#ways">Each way’s section</a> says how to remove it.</p></dd></div>
       </dl>
     </div>
   </Section>

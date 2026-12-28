@@ -23,7 +23,7 @@ const checked = rows.filter((row) => row.status === 'verified');
 const dates = [...new Set(rows.flatMap((row) => (row.checked === null ? [] : [row.checked])))].sort();
 const ran = [...new Set(checked.map((row) => codeSpans(row.readOnlyRun)[0] ?? row.readOnlyRun))];
 const appear = [...new Set(checked.map((row) => row.skillsAppear.toLowerCase()))];
-// "Not completed in headless mode (see below)" reads "not completed in headless mode" here.
+// "Not checked (needs a paid API key)" reads "not checked (needs a paid API key)" here.
 const partly = (row: CompatibilityRow) => row.readOnlyRun.replace(/\s*\(see below\)/, '').replace(/^./, (c) => c.toLowerCase()).replace(/`/g, '');
 ---
 
