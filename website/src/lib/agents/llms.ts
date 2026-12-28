@@ -74,7 +74,7 @@ export function llmsTxt(repo: Repository, runs: Demos): string {
     `- [About](${copy('/about')}): who makes ${site.name}, the name, the license and credits`,
     `- [Everything in Docs and Skills, in one file](${new URL('/llms-full.txt', site.url).href})`,
     `- [Source on GitHub](${repoUrl}): the skills, the installer, the tests and this site`,
-    `- [Changelog](${changelogUrl}): changes in each release, newest first, with each entry naming its skill`,
+    ...(changelogUrl === null ? [] : [`- [Changelog](${changelogUrl}): changes in each release, newest first, with each entry naming its skill`]),
     `- [Report an issue](${issueChooserUrl}): issue forms for a bug, a skill misfire, an agent compatibility report or a request`,
     `- [Report a vulnerability](${securityReportUrl}): private reporting for security problems; never open a public issue for one`,
     '',

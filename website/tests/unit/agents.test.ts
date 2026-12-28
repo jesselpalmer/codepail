@@ -112,6 +112,10 @@ describe('llms.txt', () => {
     expect(sections).toEqual(['Docs', 'Skills', 'Skills index', 'Optional']);
   });
 
+  test('links the changelog only once there is a release', () => {
+    expect(links.some((link) => link.name === 'Changelog')).toBe(site.release !== null);
+  });
+
   test("lists every skill's Markdown copy once, in parts-list order", () => {
     const skills = links.filter((link) => link.url.startsWith(`${site.url}/skills/`));
     expect(skills.map((link) => link.name)).toEqual(partsOrder(repo).map((skill) => skill.name));
