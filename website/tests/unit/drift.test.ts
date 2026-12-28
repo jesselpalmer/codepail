@@ -150,7 +150,7 @@ describe('the repository check catches', () => {
 
   test('a README compatibility cell outside its fixed wording, by stopping', () => {
     const f = copy();
-    f.edit('README.md', (t) => replaceOnce(t, '| Codex CLI 0.162.1 | All 17 | `prune` | `spawn_agent` | 2026-12-14 |', '| Codex CLI 0.162.1 | All 17 | `prune` | `spawn_agent` | mid-December |'));
+    f.edit('README.md', (t) => replaceOnce(t, '| Codex CLI 0.162.1 | All 18 | `prune` | `spawn_agent` | 2026-12-28 |', '| Codex CLI 0.162.1 | All 18 | `prune` | `spawn_agent` | late December |'));
     expect(() => loadRepository(f.root, f.website)).toThrow(/"Checked" for Codex CLI 0\.162\.1 should be a date/);
   });
 });
