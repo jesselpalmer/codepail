@@ -343,9 +343,11 @@ For a large run, try `coordinate Finish onboarding locally, prioritize throughpu
 
 If several unrelated checks already fail on the target, you can authorize a bounded set of repairs for this run. For example, “Fix up to two existing layout failures in the affected screens. Keep all thresholds. Ask before changing shared components.” Anything beyond those limits needs a separate decision. Permission to fix a failure never grants permission to merge with it.
 
-Both use the same per-item checks. Publication requires local verification and clean independent review, unless you waive the check of a late edit as described above. Repository permissions, protections, and required approvals still apply. You can ask to leave a PR open and still wait for CI. Merges need a way to protect the reviewed change and its integration with the target. Without that guarantee the lead holds the merge and flags any independent automation. After a merge, cleanup keeps worktrees with unfamiliar ignored files and branches that cannot be safely deleted at the reviewed revision.
+Both use the same per-item checks. Publication requires local verification and clean independent review, unless you waive the late edit check described above or explicitly skip review when opening a [Coverage PR](#test-coverage). Repository permissions, protections, and required approvals still apply. You can ask to leave a PR open and still wait for CI. Merges need a way to protect the reviewed change and its integration with the target. Without that guarantee the lead holds the merge and flags any independent automation. After a merge, cleanup keeps worktrees with unfamiliar ignored files and branches that cannot be safely deleted at the reviewed revision.
 
 Use `ci` to investigate failing checks before deciding whether to fix code or retry a job. Diagnosis alone makes no remote changes. `ci Fix the failing tests` routes repairs through `coordinate` and keeps them local. Ask explicitly for a PR, merge, or rerun if needed.
+
+The [delivery helper](skills/deliver/SKILL.md#let-the-helper-keep-the-record) checks worktree registrations before allocating a branch. It disables hook files and holds automatic setup when the Git configuration, or a file it includes conditionally, sets a hook that would run then or a repository filter. A moved checkout or conflicting service identity needs reconciliation, and you can name a service ID that was a mistake. In a repository without branch reflogs, the lead must say how it knows that a branch is its own. Check candidates by full branch refs. For diverging histories, compare the recorded merge commit, tree and ordered inputs with the revision actually tested.
 
 Delivery checks start early, including during dependency audits on delivery runs. Informed merge instructions can cover the usual automatic deployment. Unexpected environments, manual deployments, releases and package publication need separate authority.
 
@@ -356,6 +358,8 @@ Delivery checks start early, including during dependency audits on delivery runs
 Run `coverage` to find high-risk gaps, add local tests, and verify which regressions they catch. Narrow the scope with a feature, diff, or coverage target. For a read-only report, try `coverage Audit only. What could break in this PR without failing a test?` The skill works with or without a coverage report.
 
 For larger requests, `coverage` can rank overlapping gaps with `triage`, diagnose failed checks with `ci`, and prepare a handoff with `wrap`. Ask for independent review to use `panel`. One delivery uses `deliver` and a queue uses `coordinate`. Internal routing keeps changes local unless you request publication.
+
+In a run you start with `coverage`, you can explicitly say “open the PR and skip the review” up front or after local work. It applies to each PR you ask to open, including several from one coordinated run, while the change is limited to tests and fixtures. The PR and final report name the unreviewed commit and state that no independent review ran. This [exception](skills/deliver/SKILL.md#opening-a-coverage-pr-without-review) preserves project requirements, other checks and outstanding findings. Later pushes and merging need independent review. Edits to the PR description don't.
 
 ```text
 coverage Strengthen retry tests and have the panel skill review the result locally.
