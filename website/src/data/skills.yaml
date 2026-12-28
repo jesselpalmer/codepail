@@ -684,7 +684,7 @@ skills:
     - skill: prune
       basis: editorial
   deliver:
-    reviewed: '5a6d13148887'
+    reviewed: '8fc8c33650c2'
     job: build
     line: 'Take one change through tests, independent review and a PR.'
     reach: publishes
@@ -819,14 +819,14 @@ skills:
     - skill: prune
       basis: prerequisite
   coordinate:
-    reviewed: '8627f2f8a027'
+    reviewed: 'c6837dc91aba'
     job: build
     line: 'Run several changes in parallel, each one reviewed.'
     reach: publishes
     reachEvidence:
       quote: Directly invoking `coordinate` to implement a goal requests delivery through eligible merges and cleanup.
       source: skills/coordinate/SKILL.md
-    bare: Given a goal or a backlog, the lead splits the work into independently mergeable changes, runs them in parallel from one shared pool (one coordinator plus up to five concurrent subagents by default), takes each item through deliver's checks and independent review, and continues through eligible merges and cleanup. Planning and questions do not start delivery.
+    bare: Given a goal or a backlog, the lead splits the work into independently mergeable changes, keeps fixes that must ship together under one integration owner, runs the changes in parallel from one shared pool (one coordinator plus up to five concurrent subagents by default), takes each item through deliver's checks and independent review, and continues through eligible merges and cleanup. Planning and questions do not start delivery.
     bareNote: The sources describe `coordinate` with a goal or a queue. They do not say what `coordinate` with no arguments does.
     bareEvidence:
     - quote: Split the work into independently mergeable changes.
