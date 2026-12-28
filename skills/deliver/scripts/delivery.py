@@ -220,7 +220,9 @@ class Record:
                     known, instance = item.setdefault("instances", []), event["identity"]["instance"]
                     if instance not in known:
                         known.append(instance)
-                if item.get("identity") and same(item["kind"], item["identity"], event["identity"]) == "replaced":
+                # A first token changes the identity of the same checkout, which confirm compared just before.
+                changed = item.get("identity") and same(item["kind"], item["identity"], event["identity"]) == "replaced"
+                if changed and not (event.get("marked") and not item["identity"].get("token")):
                     item["conflict"] = "two different identities were confirmed. Keep both and verify ownership"
                     if item["kind"] == "service":
                         item["conflict"] += ". If one was a mistake, confirm the right --identity with --instead-of"
@@ -335,10 +337,20 @@ def first_entry(ref, cwd):
     return hashlib.sha256(line).hexdigest()[:16] if line else None
 
 
+def private_folder(path, check=False):
+    """The Git folder of a checkout. One that lost its .git may sit inside another, and Git would answer for that."""
+    folder = git("rev-parse", "--absolute-git-dir", cwd=path, check=check)
+    if folder and not os.path.lexists(os.path.join(path, ".git")) and not os.path.samefile(folder, path):
+        if check:
+            raise Refused(f"{path} has no .git")
+        return None
+    return folder
+
+
 def worktree_token(path, check=False):
-    folder = git("rev-parse", "--absolute-git-dir", cwd=path, check=check) if os.path.isdir(path) else None
+    folder = private_folder(path, check) if os.path.isdir(path) else None
     try:
-        return Path(folder, TOKEN_FILE).read_text(encoding="utf-8").strip() if folder else None
+        return Path(folder, TOKEN_FILE).read_text(encoding="utf-8", errors="replace").strip() if folder else None
     except FileNotFoundError:
         return None
 
@@ -376,8 +388,8 @@ def moved_worktree(item, record, cwd):
             if not isinstance(error, (FileNotFoundError, NotADirectoryError)) or re.search(r"[\n\ufffd]", path):
                 unread.append(path)
             continue
-        # A checkout made by hand has no token, but a move on the same volume keeps its folder. With a token
-        # the folder says nothing, because a deleted folder's number can go to the next one.
+        # A checkout without a token keeps its folder when it moves on the same volume. With a token the folder
+        # says nothing, because a deleted folder's number can go to the next one.
         if not old.get("token"):
             found = found or (info.st_dev, info.st_ino) == (old.get("device"), old.get("inode"))
         if found:
@@ -400,6 +412,8 @@ def same(kind, was, now):
         return "replaced"
     if kind == "path":
         return "unchanged" if now.get("born") or was.get("changed") == now.get("changed") else "used"
+    if not now.get("token"):
+        return "used"  # Another checkout made here later can get the same folder number.
     return "unchanged" if was.get("head") == now.get("head") and was.get("branch") == now.get("branch") else "advanced"
 
 
@@ -459,7 +473,7 @@ def assess(item, record, cwd):
         if state == "pending removal":
             return "absent", "absent at the recorded location. Verify the operation and its effects before settling"
         return "absent", "as recorded" if state in FINISHED else "nobody recorded its removal"
-    change = compare(item, now, cwd)
+    change = compare(item, before_token(item, now, record)[0], cwd)
     if state in FINISHED:
         return "present", "it was recorded as gone, so this may be someone else's. Keep it"
     if state == "pending removal":
@@ -534,7 +548,7 @@ def plan(args):
         # Read the record once, so that both checks and the claim see the same entries.
         tracked = list(record.resources().values())
         check_absent(args.kind, locator, tracked, args.repo)
-        claim = hashlib.sha256(locator.encode()).hexdigest()[:24]
+        claim = hashlib.sha256(os.fsencode(locator)).hexdigest()[:24]
         damaged = [name for name in record.events()[1] if claim in name]
         if damaged:
             raise Refused(f"{damaged[0]} planned {locator} and can't be read. Check by hand what it made")
@@ -562,6 +576,52 @@ def plan(args):
     return {"id": name, "locator": locator, "state": record.resource(name)["state"]}, 0
 
 
+def own_folder(path, repo):
+    """The private Git folder that belongs to this repository's worktree at exactly this path, or None.
+
+    Git also answers for a link to another worktree, a copy of one and a folder inside one. Only Git's own
+    note of where a worktree's .git file lies tells them apart. The main checkout has no such note.
+    """
+    file = Path(path, ".git")
+    # A parent folder can become a link after the plan.
+    if os.path.realpath(path) != path or os.path.islink(file) or not file.is_file():
+        return None
+    folder = private_folder(path)
+    if not folder or repository(path) != repo:
+        return None
+    try:
+        noted = os.fsdecode(Path(folder, "gitdir").read_bytes()).rstrip("\n")
+    except OSError:
+        return None
+    # The note can be relative to the folder that holds it.
+    return folder if noted and os.path.realpath(Path(folder, noted)) == os.path.realpath(file) else None
+
+
+def mark_checkout(path, token, repo):
+    """Put this run's token in a checkout made by hand, so a later one at its path can't pass for it."""
+    folder = own_folder(path, repo)
+    if not folder:
+        return None
+    try:
+        write_new(Path(folder), TOKEN_FILE, (token + "\n").encode())
+    except FileExistsError:
+        if worktree_token(path) != token:  # Another confirmation of the same entry may have written it.
+            raise Refused(f"{path} was marked by another run at the same moment. Find out whose it is") from None
+    except OSError as error:
+        raise Refused(f"can't mark {path} as this run's: {error.strerror}") from None
+    return token
+
+
+def before_token(item, now, record):
+    """The live identity to compare, and whether only this run's token is new since the last confirmation.
+
+    An interrupted confirmation can leave the token in a checkout that the record still shows without one.
+    """
+    was, token = item.get("identity") or {}, f"{record.about['run']} {item['id']}"
+    new = item["kind"] == "worktree" and "token" in was and not was["token"] and now.get("token") == token
+    return ({**now, "token": None} if new else now), new
+
+
 def confirm(args, *, expected=None):
     record = Record(args.record)
     check_repository(record, args.repo)
@@ -586,14 +646,23 @@ def confirm(args, *, expected=None):
             raise Refused(identity or f"{item['locator']} does not exist")
     if expected is not None and identity != expected:
         raise Refused("the new resource changed before confirmation. Reconcile the pending allocation")
+    seen, unsaved = before_token(item, identity, record)
+    if item["kind"] != "service" and item["state"] == "created" and compare(item, seen, args.repo) == "replaced":
+        raise Refused(f"{args.id} was confirmed with another identity. Keep both and find out which is ours")
+    token, marked = f"{record.about['run']} {args.id}", {"marked": True} if unsaved else {}
+    if item["kind"] == "worktree" and args.evidence and not identity.get("missing"):
+        if identity["token"] not in (None, token):
+            raise Refused(f"{item['locator']} carries another run's token. Record it with --origin adopted")
+        if not identity["token"]:
+            identity["token"] = mark_checkout(item["locator"], token, record.about["repository"])
+            marked = {"marked": True} if identity["token"] else {}
     if item.get("identity") == identity:
         return {"id": args.id, "state": item["state"], "identity": identity, "repeated": True}, 0
-    if item["kind"] != "service" and item["state"] == "created" and compare(item, identity, args.repo) == "replaced":
-        raise Refused(f"{args.id} was confirmed with another identity. Keep both and find out which is ours")
-    proven = item["kind"] == "worktree" and identity.get("token") == f"{record.about['run']} {args.id}"
+    proven = item["kind"] == "worktree" and identity.get("token") == token
     if not proven and not args.evidence:
         raise Refused("say how you know this run created it, with --evidence. Its name alone isn't proof")
-    record.add(args.id, "created", identity=identity, evidence=redact(args.evidence or "the token in its Git folder"))
+    evidence = redact(args.evidence or "the token in its Git folder")
+    record.add(args.id, "created", identity=identity, evidence=evidence, **marked)
     # A conflicting service receipt must survive a retry or two simultaneous confirmations.
     saved = record.resource(args.id)
     if saved.get("conflict"):
@@ -758,7 +827,12 @@ def conditional_settings(found, cwd):
 
 def check_worktree_setup(cwd):
     """core.hooksPath disables hook files, but Git can also run hooks and filters from its configuration."""
-    byhand = "Inspect it first. If you trust it, create the worktree yourself and record it with plan and confirm"
+    byhand = (
+        "Inspect all of it first. If you trust it, record the worktree with plan, create it yourself with "
+        "`GIT_ALLOW_PROTOCOL= GIT_NO_LAZY_FETCH=1 git -c core.hooksPath=/dev/null -c core.fsmonitor=false worktree "
+        "add`, which keeps hook files, the file monitor and downloads by a partial clone off, and confirm it. Your own "
+        "and the system's filters and any GIT_CONFIG settings in your shell still apply"
+    )
     found = list(settings("--includes", cwd=cwd))
     conditional = conditional_settings(found, cwd)  # They may apply only in the new checkout or on its branch.
     direct = {key for _, _, key, _ in settings("--no-includes", cwd=cwd)}
@@ -767,6 +841,7 @@ def check_worktree_setup(cwd):
         if key.startswith("hook.") and key.endswith(".enabled"):
             off = value is not None and value.lower() in ("false", "no", "off", "0", "")
             enabled[key] = enabled.get(key, False) or not off
+    hooks, filters = [], []
     for scope, file, key, value in found + conditional:
         if (
             key.startswith("hook.")
@@ -776,10 +851,19 @@ def check_worktree_setup(cwd):
             switch = f"{key[: -len('.event')]}.enabled"
             # A switch in an included file may not apply in the new checkout, so it can't turn a hook off by itself.
             if enabled.get(switch, True) or switch not in direct:
-                raise Refused(f"configured Git hooks could run during checkout: {key} is {value} in {file}. {byhand}")
+                hooks.append(f"{key} is {value} in {file}")
         # Filters from the person's own or the system's settings are theirs to trust.
         if FILTER_KEY.search(key) and scope not in ("system", "global"):
-            raise Refused(f"this repository sets its own Git filters, which a checkout would run: {key}. {byhand}")
+            filters.append(f"{key} in {file}")
+    # Name every one, because creating the worktree by hand runs them all.
+    reasons = []
+    if hooks:
+        reasons.append(f"configured Git hooks could run during checkout: {', '.join(dict.fromkeys(hooks))}")
+    if filters:
+        named = ", ".join(dict.fromkeys(filters))
+        reasons.append(f"this repository sets its own Git filters, which a checkout would run: {named}")
+    if reasons:
+        raise Refused(f"{'. Also, '.join(reasons)}. {byhand}")
 
 
 def worktree(args):

@@ -195,6 +195,20 @@ class Records(Delivery):
         self.assertEqual(self.git("branch", "--list", "topic"), "")
         self.assertEqual(self.call("show", self.record)["resources"], [])
 
+    def test_a_refusal_names_every_hook_and_filter_a_checkout_would_run(self):
+        self.start()
+        self.git("config", "hook.first.event", "post-checkout")
+        self.git("config", "hook.second.event", "post-index-change")
+        self.git("config", "filter.x.process", "cat")
+        found = self.call(*self.arguments("topic", "topic"), status=1)["refused"]
+        for words in (
+            "hook.first.event",
+            "hook.second.event",
+            "filter.x.process",
+            "hooksPath=/dev/null -c core.fsmonitor=false",
+        ):
+            self.assertIn(words, found)
+
     def test_a_hook_may_be_configured_only_in_the_new_checkout(self):
         self.start()
         config = self.root / "extra"
@@ -744,13 +758,150 @@ class Records(Delivery):
         self.status = 0
         self.assertEqual(self.live(name), "present")
 
+    def manual(self, path):
+        name = self.plan("worktree", path)["id"]
+        self.git("worktree", "add", "-q", "-b", path.name, str(path))
+        self.call("confirm", self.record, name, "--evidence", "created manually")
+        return name
+
+    def forget_token(self, name, path):
+        """Leave a checkout made by hand as an earlier helper recorded it, without a token."""
+        folder = self.git("rev-parse", "--absolute-git-dir", cwd=path)
+        Path(folder, delivery.TOKEN_FILE).unlink()
+        entries = [(file, json.loads(file.read_text())) for file in self.record.rglob("*.json")]
+        file, entry = next(
+            (f, e) for f, e in entries if "change" in e and e["resource"] == name and e["change"] == "created"
+        )
+        entry["identity"]["token"] = None
+        file.write_text(json.dumps(entry))
+
+    def test_a_checkout_made_by_hand_is_told_from_a_later_one_in_its_place(self):
+        self.start()
+        path = self.root / "manual"
+        name = self.manual(path)
+        self.assertEqual(self.live(name), "unchanged")
+        self.assertTrue(self.call("confirm", self.record, name, "--evidence", "again")["repeated"])
+        inode = os.lstat(path).st_ino
+        self.git("worktree", "remove", str(path))
+        self.git("worktree", "add", "-q", str(path), "manual")
+        now = delivery.live("worktree", str(path), str(self.repo))
+        item = delivery.Record(str(self.record)).resource(name)
+        # The file system may or may not hand the same number to the next folder.
+        self.assertEqual(delivery.compare(item, {**now, "inode": inode}, str(self.repo)), "replaced")
+        self.status = 3
+        self.assertEqual(self.live(name), "replaced")
+        self.refused("another identity", "confirm", self.record, name, "--evidence", "x")
+
+    def test_a_checkout_recorded_without_a_token_needs_evidence(self):
+        self.start()
+        path = self.root / "manual"
+        name = self.manual(path)
+        self.forget_token(name, path)
+        self.assertEqual(self.live(name), "used")
+        self.refused("Show that nobody", "removing", self.record, name, "--operation", "git worktree remove")
+        self.call("confirm", self.record, name, "--evidence", "still the one created manually")
+        self.assertEqual(self.live(name), "unchanged")
+
+    def test_two_marked_checkouts_in_one_place_conflict(self):
+        self.start()
+        path = self.root / "manual"
+        name = self.manual(path)
+        record = delivery.Record(str(self.record))
+        identity = record.resource(name)["identity"]
+        record.add(name, "created", identity={**identity, "inode": identity["inode"] + 1}, marked=True)
+        self.assertIn("two different identities", record.resource(name)["conflict"])
+
+    def test_only_a_checkout_of_its_own_is_marked(self):
+        self.start()
+        ours = self.worktree()["path"]
+        first = self.record
+        self.start()
+        name = self.plan("worktree", self.root / "later")["id"]
+        self.git("worktree", "move", ours, str(self.root / "later"))
+        self.refused("another run's token", "confirm", self.record, name, "--evidence", "x")
+        self.record = first
+        # Without its .git, Git answers for the checkout around it.
+        outer, inner = self.root / "outer", self.root / "outer/inner"
+        self.git("worktree", "add", "-q", "-b", "outer", str(outer))
+        name = self.manual(inner)
+        self.forget_token(name, inner)
+        (inner / ".git").unlink()
+        self.call("confirm", self.record, name, "--evidence", "created manually")
+        folder = self.git("rev-parse", "--absolute-git-dir", cwd=outer)
+        self.assertFalse(Path(folder, delivery.TOKEN_FILE).exists())
+
+    def test_a_link_copy_or_damaged_checkout_never_marks_another(self):
+        self.start()
+        other = self.root / "other"
+        self.git("worktree", "add", "-q", "-b", "other", str(other))
+        (self.root / "link").symlink_to("other")
+        self.git("worktree", "add", "-q", "-b", "damaged", str(other / "damaged"))
+        self.git("worktree", "add", "-q", "-b", "dangling", str(other / "dangling"))
+        planned = {}
+        for path in (self.root / "copy", other / "folder"):  # Planned before they exist.
+            planned[path] = self.plan("worktree", path)["id"]
+        shutil.copytree(other, self.root / "copy", symlinks=True)
+        (other / "folder/.git").mkdir(parents=True)
+        for name, damage in (("damaged", Path.mkdir), ("dangling", lambda file: file.symlink_to("nowhere"))):
+            (other / name / ".git").unlink()
+            damage(other / name / ".git")
+        for name in planned.values():
+            self.call("confirm", self.record, name, "--evidence", "x")
+        for name in planned.values():
+            self.assertEqual(self.live(name), "used")
+        for path in (*planned, self.root / "link", other / "damaged", other / "dangling", self.repo):
+            with self.subTest(path.name):
+                self.assertIsNone(delivery.mark_checkout(str(path), "ours", delivery.repository(self.repo)))
+        self.assertEqual(list((self.repo / ".git").rglob(delivery.TOKEN_FILE)), [])
+
+    def test_a_checkout_behind_a_link_or_of_another_repository_is_not_marked(self):
+        self.start()
+        (self.root / "parent").mkdir()
+        linked = self.plan("worktree", self.root / "parent/x")["id"]
+        self.git("worktree", "add", "-q", "-b", "x", str(self.root / "real/x"))
+        (self.root / "parent").rmdir()
+        (self.root / "parent").symlink_to("real")
+        foreign = self.plan("worktree", self.root / "foreign")["id"]
+        self.git("clone", "-q", str(self.repo), str(self.root / "clone"))
+        self.git("worktree", "add", "-q", "-b", "y", str(self.root / "foreign"), cwd=self.root / "clone")
+        for name in (linked, foreign):
+            self.call("confirm", self.record, name, "--evidence", "x")
+        for name in (linked, foreign):
+            self.assertEqual(self.live(name), "used")
+            self.refused("Show that nobody", "removing", self.record, name, "--operation", "git worktree remove")
+        for repo in (self.repo, self.root / "clone"):
+            self.assertEqual(list((repo / ".git").rglob(delivery.TOKEN_FILE)), [])
+
+    def test_a_confirmation_cut_off_after_its_token_can_be_repeated(self):
+        self.start()
+        path = self.root / "manual"
+        name = self.manual(path)
+        folder = Path(self.git("rev-parse", "--absolute-git-dir", cwd=path))
+        self.forget_token(name, path)
+        token = f"{delivery.Record(str(self.record)).about['run']} {name}"
+        (folder / delivery.TOKEN_FILE).write_text(token + "\n")
+        self.assertEqual(self.live(name), "used")
+        self.call("confirm", self.record, name, "--evidence", "still the one created manually")
+        self.assertEqual(self.live(name), "unchanged")
+        (folder / delivery.TOKEN_FILE).write_bytes(b"\xff\n")
+        self.status = 3
+        self.assertEqual(self.live(name), "replaced")
+
+    def test_a_moved_checkout_without_its_git_file_is_not_called_absent(self):
+        self.start()
+        made = self.worktree()
+        self.git("worktree", "add", "-q", "-b", "outer", str(self.root / "outer"))
+        self.git("worktree", "move", made["path"], str(self.root / "outer/moved"))
+        (self.root / "outer/moved/.git").unlink()
+        self.status = 3
+        self.assertEqual(self.live(made["ids"]["worktree"]), "unknown")
+
     def test_a_manual_checkout_can_move_without_a_token(self):
         self.start()
         path = self.root / "manual"
-        name = self.plan("worktree", path)["id"]
-        self.git("worktree", "add", "-q", "-b", "manual", str(path))
-        self.call("confirm", self.record, name, "--evidence", "created manually")
-        self.call("removing", self.record, name, "--operation", "git worktree remove")
+        name = self.manual(path)
+        self.forget_token(name, path)
+        self.call("removing", self.record, name, "--operation", "git worktree remove", "--evidence", "still ours")
         self.git("worktree", "move", str(path), str(self.root / "moved"))
         self.status = 3
         self.assertEqual(self.live(name), "moved")
