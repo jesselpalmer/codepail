@@ -1854,7 +1854,7 @@ skills:
     - skill: do-the-things
       basis: installs this skill
   prune:
-    reviewed: '2e2446f5a7f2'
+    reviewed: '85af7a01af22'
     job: tidy
     line: 'Show which merged branches and worktrees can go.'
     reach: asks

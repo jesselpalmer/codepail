@@ -17,7 +17,7 @@ All candidates are judged together, so one never counts as another's only backup
 Give --target and each --search a direct branch ref or commit ID. Ambiguous names are refused.
 `named_commits` lists possible readers of commits the removal would drop from every branch and tag in
 the affected repository. It searches the target and each --search for IDs of seven or more digits anywhere
-and for shorter ones after the word git on the same line. `still_to_check` lists what that misses.
+and for shorter ones after the word git on the same line, except paths after ` -- ` and numbers after `#`. `still_to_check` lists what that misses.
 `not_listed` names copies of something else than a branch, such as pull request refs, that stock-taking skips.
 """
 
@@ -37,7 +37,7 @@ STILL_TO_CHECK = [
     "the live state on the host, because remote-tracking refs can be old",
     "what reads each commit in `named_commits`, and readers in branches not searched or outside the repository",
     "other remotes that reach the same repository through a different address",
-    "short IDs that do not follow the word git on one line, as with variables, aliases and multiline commands",
+    "short IDs that do not follow the word git on one line, or that come after ` -- ` or `#`, as in variables or aliases",
     "records that only the host keeps, such as a remote branch's reflog",
     "retention rules, protected names and other effects of deletion",
     "everything here again, right before removal",
