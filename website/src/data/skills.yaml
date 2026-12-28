@@ -684,7 +684,7 @@ skills:
     - skill: prune
       basis: editorial
   deliver:
-    reviewed: 'f27cf529edd1'
+    reviewed: '57aa9901ff04'
     job: build
     line: 'Take one change through tests, independent review and a PR.'
     reach: publishes
@@ -819,7 +819,7 @@ skills:
     - skill: prune
       basis: prerequisite
   coordinate:
-    reviewed: 'f223ac085853'
+    reviewed: 'eb9ac61e6891'
     job: build
     line: 'Run several changes in parallel, each one reviewed.'
     reach: publishes
